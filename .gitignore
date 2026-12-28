@@ -1,0 +1,18 @@
+# KSP and Unity files, not ours to share (needed locally to build)
+Plugin/refs/
+
+# rebuilt automatically
+Plugin/bin/
+Plugin/obj/
+.vs/
+Unity/Library/
+Unity/Temp/
+Unity/Logs/
+Unity/obj/
+Unity/UserSettings/
+Unity/AssetBundles/
+
+# personal
+PluginData/
+*.bak
+*.log
