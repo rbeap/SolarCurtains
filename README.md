@@ -1,2 +1,62 @@
-# SolarCurtains
-Volumetric Aurorae for KSP
+# Solar Curtains
+
+Volumetric auroras for KSP
+
+This is a heavily modified version of [Realistic Volumetric Aurorae](https://github.com/HereComesTheBoom69/KSP-Realistic-Volumetric-Aurorae) by HereComesTheBoom.
+
+<img width="3840" height="1080" alt="header" src="https://github.com/user-attachments/assets/cf452929-dcd0-478d-90aa-9176905ff13f" />
+
+## Requirements
+
+- KSP 1.12.x, Windows
+- [ModuleManager](https://github.com/sarbian/ModuleManager)
+
+**Recommended**
+
+- KSP Retooled (i did NOT test without it!)
+
+## Supported planets
+
+| Pack | Planets |
+| --- | --- |
+| Stock | Kerbin, Duna, Eve, Jool, Laythe |
+| Sol | Earth, Jupiter, Saturn, Uranus, Neptune |
+| OPM | Sarnus, Urlum, Neidon, Tekto |
+| JNSQ Reborn | Kerbin, Duna, Eve, Jool, Laythe, Lindor |
+| Promised Worlds | Bis, Donk, Dorau, Gurdamma, Lapat, Ovin, Glumo, Merbel |
+| Cosmic Serenity | Sobek, Erebus, Icarus, Poseidon, Caelus, Enmy, Folie, Iris, Zephyra, Hai, Hundun, Laozi, Lingbao, Qi, Shan, Yang |
+| KSS2 | Glacian, Iores, Teshyr, Vespin, Grav, Alva, Blalo, Elno, Ilve, Kaith, Novin, Brumal, Cald, Fumar, Gloam, Rime, Tirmun, Hetoo, Vael, Hydron |
+
+## Install
+
+1. If you have Realistic Volumetric Aurorae, delete `GameData/RealisticVolumetricAurorae`.
+2. Put the `SolarCurtains` folder in `GameData`.
+
+## Settings
+
+With Sol, the toolbar button turns the aurora on or off for the gas giants in real time (this is because they are actually not visible to the naked eye). With OPM, it picks between a realistic and a generic aurora for Urlum.
+
+Everything else is in `SolarCurtains/Configs`, one file per planet. The ones you'll probably want:
+
+- `brightness`: how bright it is
+- `latCenter`: how close it sits to the poles (higher is closer)
+- `altTopFraction`: how tall it is
+- `baseAnimSpeed`, `stormAnimSpeed`: how fast it moves, normally and in storms
+- `colorLow`, `colorMid`, `colorHigh`: colours from bottom to top
+- `renderScale`: lower it for more FPS
+
+## What's different from the original
+
+- Significantly improved visuals
+- Performance should be better as well
+- Jupiter has emission inside the oval, plus the footprints of Io, Europa and Ganymede
+- Saturn has a spiral oval
+- Uranus and Neptune have patches around their tilted magnetic poles, based on Hubble and JWST observations
+- Less grain, fewer dark outlines
+- Tilt'em support
+
+## Credits and licence
+
+Original mod (c) 2026 HereComesTheBoom. They didn't make or endorse this version, so please report bugs here and not to them.
+
+Licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), same as the original.
