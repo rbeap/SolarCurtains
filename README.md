@@ -4,7 +4,7 @@
   Volumetric auroras for KSP
 </p>
 
-<img width="3840" height="2160" alt="graphic design is my passion" src="https://github.com/user-attachments/assets/e1cfe548-21a3-40b7-ae0b-3a71ab1f247a" />
+<img width="3840" height="2160" alt="graphic design is my passion 2" src="https://github.com/user-attachments/assets/8c612e05-c5ef-4878-a24b-01baffa01a38" />
 
 This is a heavily modified version of [Realistic Volumetric Aurorae](https://github.com/HereComesTheBoom69/KSP-Realistic-Volumetric-Aurorae) by HereComesTheBoom.
 
@@ -62,3 +62,6 @@ Everything else is in `SolarCurtains/Configs`, one file per planet. The ones you
 Original mod (c) 2026 HereComesTheBoom. They didn't make or endorse this version, so please report bugs here and not to them.
 
 Licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), same as the original.
+
+
+##### ps. claude did come in clutch
