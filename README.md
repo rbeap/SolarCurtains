@@ -1,10 +1,22 @@
-<h1 align="center">Solar Curtains</h1>
-
-<p align="center">
-  Volumetric auroras for KSP
+ <p align="center">
+  <img
+    width="100%"
+    alt="Solar Curtains logo"
+    src="https://github.com/user-attachments/assets/a71d8ec1-fb85-447c-9cc7-c29d6f61c5d9"
+  />
 </p>
 
-<img width="3840" height="2160" alt="graphic design is my passion 2" src="https://github.com/user-attachments/assets/8c612e05-c5ef-4878-a24b-01baffa01a38" />
+<hr>
+
+<p align="center">
+  <img
+    width="100%"
+    alt="Solar Curtains showcase"
+    src="https://github.com/user-attachments/assets/fb5b40aa-5987-48ac-bcce-bba0ab70c9f8"
+  />
+</p>
+
+<hr>
 
 This is a heavily modified version of [Realistic Volumetric Aurorae](https://github.com/HereComesTheBoom69/KSP-Realistic-Volumetric-Aurorae) by HereComesTheBoom.
 
