@@ -62,3 +62,6 @@ Everything else is in `SolarCurtains/Configs`, one file per planet. The ones you
 Original mod (c) 2026 HereComesTheBoom. They didn't make or endorse this version, so please report bugs here and not to them.
 
 Licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), same as the original.
+
+
+##### ps. claude did come in clutch
