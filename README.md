@@ -29,7 +29,9 @@ This is a heavily modified version of [Realistic Volumetric Aurorae](https://git
 
 - KSP Retooled (i did NOT test without it!)
 
-## Supported planets (I only tested Sol, the other configs are the old ones from my RVA fork. They should work but as I mentioned, they are untested as of now)
+## Supported planets
+
+(I only tested Sol and Stock, the other configs are the old ones from my RVA fork. They should work but as I mentioned, they are untested as of now)
 
 | Pack | Planets |
 | --- | --- |
