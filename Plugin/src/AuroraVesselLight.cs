@@ -260,7 +260,8 @@ namespace RVA
                 }
             }
 
-            float norm = intensity * act * Mathf.Sqrt(hL * hL + soft2) / Mathf.PI;
+            float glow = auroraMaterial.HasProperty("_StormGlow") ? auroraMaterial.GetFloat("_StormGlow") : 1f;
+            float norm = intensity * act * glow * Mathf.Sqrt(hL * hL + soft2) / Mathf.PI;
             float dt   = Mathf.Max(Time.deltaTime, 1e-4f);
             float k    = smoothing > 1e-3f ? 1f - Mathf.Exp(-dt / smoothing) : 1f;
             float L    = LightDistance;

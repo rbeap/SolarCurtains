@@ -117,6 +117,8 @@ namespace RVA
         public bool  stormToEquator  = false;
         public float stormReach      = 0.02f;
         public float stormFoldGain   = 1.5f;
+        public float stormDuration   = 14400f;   // average length of a whole storm, in seconds of game time
+        public float stormBrightness = 2f;       // how many times brighter at the peak of a full storm
         [DevOnly] public float arc2Appears          = 0.35f;
         [DevOnly] public float arc3Appears          = 0.6f;
         [DevOnly] public float baseActivity         = 0.1513f;
@@ -292,6 +294,8 @@ namespace RVA
             arcThickness = other.arcThickness;
             lowerFringe = other.lowerFringe;
             liveliness = other.liveliness;
+            stormDuration = other.stormDuration;
+            stormBrightness = other.stormBrightness;
             gainHigh = other.gainHigh;
             spotMode = other.spotMode;
             spotScale = other.spotScale;

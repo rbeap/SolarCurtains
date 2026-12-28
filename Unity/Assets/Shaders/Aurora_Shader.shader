@@ -112,7 +112,7 @@ Shader "SolarCurtains/Aurora"
 
         _DebugMode   ("Debug mode (0 = off)", Float) = 0.0
 
-        _RVAShaderBuild ("Shader build (read by C#)", Float) = 1142
+        _RVAShaderBuild ("Shader build (read by C#)", Float) = 1143
         _Look    ("Look (0 = classic, 1 = natural)", Float) = 1.0
         _Thin    ("Natural: arc half thickness (x shell height)", Range(0.002, 0.1)) = 0.030
         _Diffuse ("Natural: diffuse glow", Range(0, 1)) = 0.05
@@ -125,6 +125,8 @@ Shader "SolarCurtains/Aurora"
         _Spiral    ("Natural: oval opens into a spiral (degrees)", Range(0, 12)) = 0
         _Wobble    ("Natural: how uneven the oval is", Range(0, 1.5)) = 1
         _BrightSide ("Natural: one side brighter", Range(0, 0.9)) = 0
+        _StormGlow ("Storm brightness (driven by C#)", Float) = 1
+        _LatQuiet ("Latitude center outside storms (set by C#)", Float) = 0.65
         _SpotStreaks ("Spots: thin arcs inside the patches", Range(0, 1)) = 0
         _SpotSize ("Spots: size of the patches", Range(0.2, 1.5)) = 1
         _SpotTilt   ("Spots: magnetic axis tilt (degrees)", Range(0, 90)) = 59
@@ -196,7 +198,7 @@ Shader "SolarCurtains/Aurora"
             }
 
             float  _Look, _Thin, _Diffuse, _Fringe, _Lively;
-            float  _OuterArcs, _OuterGap, _PolarGlow, _Spiral, _Wobble, _BrightSide, _SpotStreaks, _SpotSize, _SpotTilt, _SpotOffset;
+            float  _OuterArcs, _OuterGap, _PolarGlow, _Spiral, _Wobble, _BrightSide, _SpotStreaks, _SpotSize, _SpotTilt, _SpotOffset, _StormGlow, _LatQuiet;
             float4 _ColorFringe;
             uint hashLattice(int3 i)
             {
@@ -963,7 +965,7 @@ Shader "SolarCurtains/Aurora"
                 // Whole numbers of bends around the oval, so there is no seam at 180 degrees longitude.
                 float  rhoL = max(length(sP.xz), 1e-3);
                 float  ang  = lon * 6.2831853;
-                float  nA   = max(floor(52.0 / S * max(cos(_LatCenter * 1.5707963), 0.05) + 0.5), 1.0);
+                float  nA   = max(floor(52.0 / S * max(cos(_LatQuiet * 1.5707963), 0.05) + 0.5), 1.0);   // quiet latitude: the count must not jump while a storm moves the oval
                 float  nB   = max(floor(nA * 0.53 + 0.5), 1.0);
                 float  kd   = nA / rhoL;
                 float  drape = S * lerp(0.05, 0.17 + 0.08 * surge, saturate(twist + 0.35 * region0)) * foldAmp * curl;
@@ -1062,6 +1064,7 @@ Shader "SolarCurtains/Aurora"
                 col += glow * (low * smoothstep(0.03, 0.12, h) * exp(-max(h - 0.10, 0.0) / 0.10)
                              + high * 0.16 * smoothstep(0.15, 0.55, h) * exp(-max(h - 0.45, 0.0) / 0.20));
                 col *= 1.0 - smoothstep(0.60, 1.0, h);
+                col *= smoothstep(0.0, 0.05, lat);   // the two hemispheres have separate curtains, hide the seam at the equator
                 return float4(col + extra, max(min(nearest - w * 2.6, extraD + S * 0.10), 0.0));
             }
 
@@ -1374,6 +1377,7 @@ Shader "SolarCurtains/Aurora"
                         // never thinner than the march can resolve: from far away thin sheets turn into grain otherwise
                         float  pxN = max(tc, 1.0) * max(_PixelAngle, 0.0024) * internalScale;
                         float4 an  = auroraNatural(ro + rd * tc, time, moodN, pxN, wS);
+                        an.xyz *= _StormGlow;
                         // small steps inside a sheet, long ones towards the next
                         float  fine = max(max(wS * 0.75 / internalScale, tc * 0.0017), dtMin * 0.25);
                         float  dtn  = clamp(an.w * 0.40 / internalScale, fine, max(shell * 0.16, fine));

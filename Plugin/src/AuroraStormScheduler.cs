@@ -32,12 +32,10 @@ public class AuroraStormScheduler : MonoBehaviour
     public float averageQuietDuration = RVA.AuroraSettings.DefaultAverageQuietDuration;
     [Range(0f, 1f)] public float minStormPeak = 0.4f;
     [Range(0f, 1f)] public float maxStormPeak = 1.0f;
-    public float minRampUpDuration   = 8f;
-    public float maxRampUpDuration   = 25f;
-    public float minPeakDuration     = 4f;
-    public float maxPeakDuration     = 15f;
-    public float minRampDownDuration = 15f;
-    public float maxRampDownDuration = 40f;
+    public float stormDuration   = 14400f;   // average, whole storm, game time
+    public float stormBrightness = 2f;
+    const float RampUpShare = 0.2f, PeakShare = 0.45f, RampDownShare = 0.35f;
+    const float MinStormSeconds = 20f;       // real time: time warp never makes an average storm shorter than this
 
     enum StormPhase { Quiet, RampUp, Peak, RampDown }
     public static readonly string[] PhaseNames = { "Quiet", "RampUp", "Peak", "RampDown" };
@@ -54,6 +52,8 @@ public class AuroraStormScheduler : MonoBehaviour
         public double phaseStart;
         public float phaseDuration, peak;
         public float mean;
+        public double lastGame;
+        public int lastFrame = -1000;
         public System.Random rng = new System.Random();
     }
     static readonly System.Collections.Generic.Dictionary<int, Sequence> sequences
@@ -157,6 +157,19 @@ public class AuroraStormScheduler : MonoBehaviour
     void UpdateStormState()
     {
         double gameNow = GameTimeNow();
+        if (seq.phase != StormPhase.Quiet)
+        {
+            // Under time warp the storm runs slower than game time, or it would be over within a few frames.
+            if (gameNow < seq.phaseStart) seq.phaseStart = gameNow;
+            else if (Time.frameCount != seq.lastFrame && Time.frameCount - seq.lastFrame < 30)
+            {
+                double allowed = Time.unscaledDeltaTime * System.Math.Max(stormDuration / MinStormSeconds, 1f);
+                double skipped = gameNow - seq.lastGame - allowed;
+                if (skipped > 0d) seq.phaseStart += skipped;
+            }
+        }
+        seq.lastGame = gameNow;
+        seq.lastFrame = Time.frameCount;
         switch (seq.phase)
         {
             case StormPhase.Quiet:
@@ -181,7 +194,7 @@ public class AuroraStormScheduler : MonoBehaviour
                 {
                     seq.phase         = StormPhase.RampUp;
                     seq.phaseStart    = gameNow;
-                    seq.phaseDuration = RandRange(minRampUpDuration, maxRampUpDuration);
+                    seq.phaseDuration = stormDuration * RampUpShare * RandRange(0.6f, 1.4f);
                     seq.peak          = RandRange(minStormPeak, maxStormPeak);
                 }
                 break;
@@ -196,7 +209,7 @@ public class AuroraStormScheduler : MonoBehaviour
                 {
                     seq.phase         = StormPhase.Peak;
                     seq.phaseStart    = gameNow;
-                    seq.phaseDuration = RandRange(minPeakDuration, maxPeakDuration);
+                    seq.phaseDuration = stormDuration * PeakShare * RandRange(0.6f, 1.4f);
                 }
                 break;
             }
@@ -207,7 +220,7 @@ public class AuroraStormScheduler : MonoBehaviour
                 {
                     seq.phase         = StormPhase.RampDown;
                     seq.phaseStart    = gameNow;
-                    seq.phaseDuration = RandRange(minRampDownDuration, maxRampDownDuration);
+                    seq.phaseDuration = stormDuration * RampDownShare * RandRange(0.6f, 1.4f);
                 }
                 break;
 
@@ -232,6 +245,7 @@ public class AuroraStormScheduler : MonoBehaviour
     {
         if (auroraMaterial != null)
         {
+            auroraMaterial.SetFloat("_StormGlow", Mathf.Lerp(1f, stormBrightness, i));
             auroraMaterial.SetFloat("_Activity",  Mathf.Lerp(baseMatActivity,  stormMatActivity,  i));
             auroraMaterial.SetFloat("_AnimSpeed", Mathf.Lerp(baseMatAnimSpeed, stormMatAnimSpeed, i));
             auroraMaterial.SetFloat("_AltTop",    Mathf.Lerp(baseMatAltTop,    stormMatAltTop,    i) * worldScale);

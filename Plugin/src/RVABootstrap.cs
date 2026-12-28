@@ -16,7 +16,7 @@ namespace RVA
     {
         public static Shader AuroraShader { get; private set; }
 
-        public const int ShaderBuild = 1142;
+        public const int ShaderBuild = 1143;
         const int NaturalLookBuild = 1139;
 
         // The natural look lives in the shader, so an older bundle keeps the classic one.
@@ -499,6 +499,7 @@ namespace RVA
             material.SetFloat("_GainMid",        s.gainMid);
             bool natural = s.naturalLook && RVABootstrap.NaturalLookAvailable;
             material.SetFloat("_GainHigh",       s.gainHigh);
+            material.SetFloat("_LatQuiet",       s.latCenter);
             material.SetFloat("_HighAltBoost",   s.highAltBoost);
             material.SetFloat("_CompressFactor", s.compressFactor);
             material.SetFloat("_RayThreshold",   s.rayThreshold);
@@ -576,6 +577,8 @@ namespace RVA
             storm.baseMatAnimSpeed     = s.baseAnimSpeed;
             storm.stormMatAnimSpeed    = s.stormAnimSpeed;
             storm.averageQuietDuration = s.averageQuietDuration;
+            storm.stormDuration        = Mathf.Max(s.stormDuration, 10f);
+            storm.stormBrightness      = Mathf.Max(s.stormBrightness, 0f);
 
             storm.driveOval          = true;
             storm.baseLatCenter      = s.latCenter;
@@ -588,6 +591,12 @@ namespace RVA
                 float span  = Mathf.Max(top - reach, 0.001f);
                 storm.stormLatCenter   = reach + span * (0.05f / 0.09f);
                 storm.stormBandSpacing = span / 0.09f;
+                if (s.naturalLook && RVABootstrap.NaturalLookAvailable && !s.spotMode)
+                {
+                    // The natural look has no separate bands to spread out, so the oval itself goes all the way.
+                    storm.stormLatCenter   = Mathf.Max(s.stormReach, 0.08f);
+                    storm.stormBandSpacing = storm.baseBandSpacing;
+                }
             }
             else
             {
