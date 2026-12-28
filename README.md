@@ -43,7 +43,7 @@ This is a heavily modified version of [Realistic Volumetric Aurorae](https://git
 | Cosmic Serenity | Sobek, Erebus, Icarus, Poseidon, Caelus, Enmy, Folie, Iris, Zephyra, Hai, Hundun, Laozi, Lingbao, Qi, Shan, Yang |
 | KSS2 | Glacian, Iores, Teshyr, Vespin, Grav, Alva, Blalo, Elno, Ilve, Kaith, Novin, Brumal, Cald, Fumar, Gloam, Rime, Tirmun, Hetoo, Vael, Hydron |
 
-## Install
+## Installation
 
 1. If you have Realistic Volumetric Aurorae, delete `GameData/RealisticVolumetricAurorae`.
 2. Put the `SolarCurtains` folder in `GameData`.
