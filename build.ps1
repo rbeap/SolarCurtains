@@ -1,9 +1,3 @@
-# Builds Solar Curtains (shader bundle + plugin) and installs it into KSP.
-#
-#   .\build.ps1                      build everything and install
-#   .\build.ps1 -SkipShaders         plugin only (fast, when only .cs files changed)
-#   .\build.ps1 -NoInstall           build only, leave the game alone
-#   .\build.ps1 -UpdateConfigs       overwrite every planet config in the game, even ones you edited there
 param(
     [string]$KSPRoot = "D:\SteamLibrary\steamapps\common\Kerbal Space Program",
     [string]$GameDataPath = "",
@@ -37,7 +31,6 @@ function Copy-To([string]$file, [string]$folder) {
     Copy-Item -LiteralPath $file -Destination $folder -Force
 }
 
-# Configs used to start with RVA_AURORA. The file dates stay, they tell which side was edited last.
 function Update-NodeName([string]$folder) {
     $changed = 0
     if (Test-Path -LiteralPath $folder) {
@@ -59,7 +52,6 @@ if (-not $NoInstall) {
     if (Get-Process -Name "KSP_x64" -ErrorAction SilentlyContinue) { Fail "KSP is running. Close it first." }
 }
 
-# ---- 0. the mod used to be called RealisticVolumetricAurorae: rename what is still there
 $modSrcOld = Join-Path (Join-Path $root "GameData") $oldName
 $modDstOld = Join-Path $GameDataPath $oldName
 if ((Test-Path -LiteralPath $modSrcOld) -and (Test-Path -LiteralPath $modSrc)) { Fail "both of these exist, delete the first: $modSrcOld and $modSrc" }
@@ -74,7 +66,6 @@ foreach ($rest in "Plugins\$oldName.dll", "$oldName.version", "Bundles\rva_shade
 }
 Update-NodeName (Join-Path $modSrc "Configs")
 
-# ---- 1. shader bundle
 if ($SkipShaders) {
     Write-Host "[1/3] Shaders skipped"
 } else {
@@ -84,13 +75,13 @@ if ($SkipShaders) {
         Write-Warning "Unity is open. If the build fails, close the aurora project and try again."
     }
 
-    # Delete the old one first, so a failed build can't pass off the previous bundle as new.
-    # The .manifest has to go too: with it Unity thinks the bundle is up to date and writes nothing.
     foreach ($old in $bundleOut, "$bundleOut.manifest") {
         if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force }
     }
     $unityArgs = "-batchmode -quit -projectPath `"$unityProj`" -executeMethod BuildRVABundle.Build -logFile `"$unityLog`""
-    $p = Start-Process -FilePath $UnityExe -ArgumentList $unityArgs -Wait -PassThru
+    $p = Start-Process -FilePath $UnityExe -ArgumentList $unityArgs -PassThru
+    $null = $p.Handle   # (without this the exit code is lost)
+    $p.WaitForExit()
 
     if (-not (Test-Path -LiteralPath $bundleOut)) {
         if (Test-Path -LiteralPath $unityLog) {
@@ -99,7 +90,6 @@ if ($SkipShaders) {
         }
         Fail "Unity did not produce the bundle (exit code $($p.ExitCode)). Full log: $unityLog"
     }
-    # Unity still writes a bundle when a shader has errors, it would just be pink in game.
     if (Select-String -LiteralPath $unityLog -Pattern "Shader error in" -Quiet) {
         Select-String -LiteralPath $unityLog -Pattern "Shader error in" |
             Select-Object -First 10 | ForEach-Object { Write-Host "  $($_.Line)" -ForegroundColor DarkYellow }
@@ -109,7 +99,6 @@ if ($SkipShaders) {
     Write-Host "      done" -ForegroundColor Green
 }
 
-# ---- 2. plugin
 Write-Host "[2/3] Building plugin..." -ForegroundColor Cyan
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { Fail "dotnet not found. Install the .NET SDK." }
 & dotnet build (Join-Path $plugin "SolarCurtains.csproj") -c Release --nologo -v minimal
@@ -118,13 +107,11 @@ if (-not (Test-Path -LiteralPath $dllOut)) { Fail "plugin DLL missing: $dllOut" 
 Copy-To $dllOut (Join-Path $modSrc "Plugins")
 Write-Host "      done" -ForegroundColor Green
 
-# ---- 3. install
 if ($NoInstall) {
     Write-Host "[3/3] Install skipped. The finished mod is in $modSrc"
 } else {
     Write-Host "[3/3] Installing to $modDst" -ForegroundColor Cyan
     if (Test-Path -LiteralPath $modDstOld) {
-        # Renaming in place keeps your settings and your edited configs.
         Rename-Item -LiteralPath $modDstOld -NewName "SolarCurtains"
         foreach ($rest in "Plugins", "$oldName.version") {
             $path = Join-Path $modDst $rest
@@ -147,10 +134,8 @@ if ($NoInstall) {
         $target   = Join-Path $modDst $relative
         $top      = ($relative -split "[\\/]")[0]
         if (Test-Path -LiteralPath $target) {
-            # Your in-game settings are never touched, and configs only when asked.
             if ($top -eq "PluginData") { continue }
             if ($top -eq "Configs" -and -not $UpdateConfigs) {
-                # Whichever side was saved last wins. The replaced one stays next to it as .bak
                 $inGame = Get-Item -LiteralPath $target
                 $newer  = ($file.LastWriteTimeUtc - $inGame.LastWriteTimeUtc).TotalSeconds
                 if ($newer -lt -2) { $kept++ }

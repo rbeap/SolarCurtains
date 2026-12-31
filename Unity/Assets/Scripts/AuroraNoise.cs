@@ -4,7 +4,6 @@ using UnityEngine;
 
 public static class AuroraNoise
 {
-
     public static float BandShift(float longitudeRad, float t, float seedOffset, float noiseScale)
     {
         Vector3 horizDir = new Vector3(Mathf.Cos(longitudeRad), 0f, Mathf.Sin(longitudeRad));

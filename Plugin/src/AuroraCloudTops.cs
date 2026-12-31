@@ -7,7 +7,6 @@ using System.Text;
 
 namespace RVA
 {
-
     public static class AuroraCloudTops
     {
         public class Info

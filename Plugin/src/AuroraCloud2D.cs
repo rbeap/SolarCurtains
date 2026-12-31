@@ -62,7 +62,7 @@ namespace RVA
         {
             Search();
             if (!available || string.IsNullOrEmpty(body)) { layers.Clear(); return layers; }
-            if (body == scannedBody && Time.unscaledTime - scannedAt < 3f) return layers;
+            if (body == scannedBody && Time.unscaledTime - scannedAt < 10f) return layers;
             scannedBody = body; scannedAt = Time.unscaledTime;
             layers.Clear(); notes.Clear();
             try

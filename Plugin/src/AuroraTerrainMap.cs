@@ -7,13 +7,12 @@ using UnityEngine;
 
 namespace RVA
 {
-
     public class AuroraTerrainMap
     {
         public const int   Width  = 1024, Height = 512;
         public const int   SphereCols = 512, SphereRows = 256;
 
-        public static float BudgetMs = 2.5f;
+        public static float BudgetMs = 1.2f;
         const string LogPrefix = "[RVA:Terrain]";
         const int    FileVersion = 3;
         const int    FingerprintSamples = 48;
@@ -49,7 +48,6 @@ namespace RVA
             if (b == null) return null;
             if (b.pqsController == null)
             {
-
                 if (noTerrainLogged.Add(b.bodyName)) Log($"{b.bodyName}: no terrain (no PQS), nothing to map; its scaled-space model is the ground test as it is");
                 return null;
             }

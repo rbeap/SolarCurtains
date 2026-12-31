@@ -15,7 +15,7 @@ public class BuildRVABundle
 
         if (!Directory.Exists(outDir)) Directory.CreateDirectory(outDir);
 
-        AssetDatabase.RemoveUnusedAssetBundleNames();   // forgets the old rva_shaders name
+        AssetDatabase.RemoveUnusedAssetBundleNames();
         var bundleNames = AssetDatabase.GetAllAssetBundleNames();
         Debug.Log($"[BuildRVABundle] {bundleNames.Length} bundle(s) registered:");
         foreach (var name in bundleNames)

@@ -108,16 +108,13 @@ public class AuroraMeanderTexture : MonoBehaviour
             if (worker == null) StartWorker(bp);
             else if (!worker.IsAlive && running)
             {
-
                 workerFailed = true;
                 Log("Meander worker thread stopped" + (workerError != null ? ": " + workerError : "") + ", baking on the main thread instead");
                 StopWorker();
             }
 
-            // The curtains move slowly; 30 bakes a second are plenty (it used to bake non-stop).
             if (ready && Time.unscaledTime >= nextBake)
             {
-
                 var tmp = front; front = back; back = tmp;
                 var tmpW = wFront; wFront = wBack; wBack = tmpW;
                 ready = false;
@@ -215,7 +212,6 @@ public class AuroraMeanderTexture : MonoBehaviour
 
         for (int i = 0; i < res; i++)
         {
-
             float lon = ((i + 0.5f) * invRes - 0.5f) * Mathf.PI * 2f;
             int o = baseIdx + i * 4;
             float shift = AuroraNoise.BandShift(lon, bp.t, seedMeander, bp.noiseScale);
@@ -276,7 +272,7 @@ public class AuroraMeanderTexture : MonoBehaviour
         bp.latCenter    = auroraMaterial.GetFloat("_LatCenter");
         bp.spacing      = auroraMaterial.GetFloat("_BandSpacing");
         bp.foldStrength = auroraMaterial.HasProperty("_Look") && auroraMaterial.GetFloat("_Look") > 0.5f
-                        ? 0f : auroraMaterial.GetFloat("_FoldStrength");  // natural folds live in the shader only
+                        ? 0f : auroraMaterial.GetFloat("_FoldStrength");
         bp.foldScale    = auroraMaterial.GetFloat("_FoldScale");
         bp.independence = auroraMaterial.GetFloat("_BandIndependence");
         return bp;

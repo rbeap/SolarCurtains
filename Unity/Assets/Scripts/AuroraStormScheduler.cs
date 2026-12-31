@@ -69,7 +69,6 @@ public class AuroraStormScheduler : MonoBehaviour
 
     void Update()
     {
-
         if (auroraMaterial != null && transform.parent != null)
         {
             Vector3 c = transform.parent.position;
@@ -153,7 +152,6 @@ public class AuroraStormScheduler : MonoBehaviour
             auroraMaterial.SetFloat("_AltTop",    Mathf.Lerp(baseMatAltTop,    stormMatAltTop,    i) * worldScale);
             if (driveOval)
             {
-
                 auroraMaterial.SetFloat("_LatCenter",   Mathf.Lerp(baseLatCenter,   stormLatCenter,   i));
                 auroraMaterial.SetFloat("_BandSpacing", Mathf.Lerp(baseBandSpacing, stormBandSpacing, i));
                 auroraMaterial.SetFloat("_LatWidth",    Mathf.Lerp(baseLatWidth,    stormLatWidth,    i));

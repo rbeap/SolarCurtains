@@ -4,7 +4,6 @@ using System;
 
 namespace RVA
 {
-
     public static class AuroraEclipse
     {
         public static float Coverage(CelestialBody body, CelestialBody sun)

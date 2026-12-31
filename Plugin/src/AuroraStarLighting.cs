@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace RVA
 {
-
     public static class AuroraStarLighting
     {
         public const int MaxStars = 8;

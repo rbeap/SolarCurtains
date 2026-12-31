@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace RVA
 {
-
     public class ScaledAuroraInstance : MonoBehaviour
     {
         const string LogPrefix = "[RVA:Distant]";
@@ -109,6 +108,7 @@ namespace RVA
             storm.auroraMaterial = material;
             storm.worldScale     = radiusUnits / 10f;
             int seed = (HighLogic.CurrentGame != null ? HighLogic.CurrentGame.Seed : 0) ^ b.bodyName.GetHashCode();
+            storm.moonsOf = b;
             storm.Seed(seed);
 
             scaled = gameObject.AddComponent<ScaledAuroraDriver>();
@@ -178,7 +178,6 @@ namespace RVA
 
         static float OccluderRadius(CelestialBody b, double camDistance, double depthReach, out double terrainUsed)
         {
-
             double hMax = System.Math.Min(TerrainMax(b) * 1.15 + 100.0, b.Radius * 0.1);
             double blend = 1.0;
             if (camDistance > b.Radius && depthReach > 0.0)
@@ -273,7 +272,6 @@ namespace RVA
             {
                 for (int k = 0; k < perFrame && sc.next < total; k++, sc.next++)
                 {
-
                     double z   = 1.0 - 2.0 * (sc.next + 0.5) / total;
                     double rxy = System.Math.Sqrt(System.Math.Max(0.0, 1.0 - z * z));
                     double phi = sc.next * 2.399963229728653;

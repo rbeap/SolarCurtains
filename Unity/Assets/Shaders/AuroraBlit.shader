@@ -64,6 +64,8 @@ Shader "SolarCurtains/AuroraBlit"
         float     _GroundCapKm;
         sampler2D _Cloud2DBlack, _Cloud2DWhite;
         float     _Cloud2DOn;
+        sampler2D _RingBlack, _RingWhite;
+        float     _RingOn;
         float     _BlitDebug;
         float4    _ShellParams;
         float4x4  _PrevVP;
@@ -171,9 +173,7 @@ Shader "SolarCurtains/AuroraBlit"
             if (wSum > 1e-4)                      { nearOut = nSum / wSum;  farOut = fSum / wSum; }
             else if (aware && pixNear && zHR < zMin * 0.9)
             {
-                // No sample at this depth. A craft right in front of the camera hides the aurora completely,
-                // but a ridge or cloud edge is nearly as far away as what lies behind it and must not turn black.
-                float keep = max(smoothstep(0.10, 0.40, zHR / max(zMin, 1e-4)), smoothstep(2.0, 10.0, zHR));   // km: only something close may black it out
+                float keep = max(smoothstep(0.10, 0.40, zHR / max(zMin, 1e-4)), smoothstep(2.0, 10.0, zHR));
                 nearOut = nTent / max(wTent, 1e-4) * keep;
                 farOut  = 0;
             }
@@ -190,7 +190,6 @@ Shader "SolarCurtains/AuroraBlit"
             return (_CloudBufferFormat > 1.5) ? saturate(a) : saturate(1.0 - a);
         }
 
-        // EVE's buffer has thin wrong lines along cloud edges. Fill dark lines that have clearer cloud on both sides.
         float cloudBufferClean(float2 uv)
         {
             float T = cloudBufferT(uv);
@@ -212,7 +211,7 @@ Shader "SolarCurtains/AuroraBlit"
         float grazeExponent(float2 uv)
         {
             if (_CloudGraze <= 0.0) return 1.0;
-            float chord = tex2D(_MainTex, uv).a;
+            float chord = tex2Dlod(_MainTex, float4(uv, 0, 0)).a;
             return 1.0 + _CloudGraze * max(chord - 1.0, 0.0);
         }
 
@@ -227,7 +226,7 @@ Shader "SolarCurtains/AuroraBlit"
             }
             if (_Cloud2DOn > 0.5)
             {
-                float3 b = tex2D(_Cloud2DBlack, uv).rgb, w = tex2D(_Cloud2DWhite, uv).rgb;
+                float3 b = tex2Dlod(_Cloud2DBlack, float4(uv, 0, 0)).rgb, w = tex2Dlod(_Cloud2DWhite, float4(uv, 0, 0)).rgb;
                 T *= saturate(dot(w - b, 1.0 / 3.0));
             }
             return T;
@@ -237,7 +236,11 @@ Shader "SolarCurtains/AuroraBlit"
         {
             float4 nearC; float3 farC; float farVis;
             auroraSample(uv, nearC, farC, farVis);
-            return nearC.rgb + farC * (farVis * cloudTransmittance(uv));
+            float ringT = 1.0;
+            if (_RingOn > 0.5)
+                ringT = saturate(dot(tex2Dlod(_RingWhite, float4(uv, 0, 0)).rgb - tex2Dlod(_RingBlack, float4(uv, 0, 0)).rgb, 1.0 / 3.0));
+            if (farVis * max(farC.r, max(farC.g, farC.b)) < 1e-6) return nearC.rgb * ringT;
+            return (nearC.rgb + farC * (farVis * cloudTransmittance(uv))) * ringT;
         }
 
         float3 tonemap(float3 c)
@@ -264,6 +267,27 @@ Shader "SolarCurtains/AuroraBlit"
             float4 near : SV_Target0;
             float4 far  : SV_Target1;
         };
+
+        float3 historySharp(sampler2D tex, float2 uv)
+        {
+            float2 pos = uv * _HistTexelSize.zw;
+            float2 c  = floor(pos - 0.5) + 0.5;
+            float2 f  = pos - c;
+            float2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+            float2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+            float2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+            float2 w3 = f * f * (-0.5 + 0.5 * f);
+            float2 w12 = w1 + w2;
+            float2 t0 = (c - 1.0) * _HistTexelSize.xy, t3 = (c + 2.0) * _HistTexelSize.xy;
+            float2 t12 = (c + w2 / w12) * _HistTexelSize.xy;
+            float4 r = 0.0;
+            r += float4(tex2Dlod(tex, float4(t12.x, t0.y,  0, 0)).rgb, 1.0) * (w12.x * w0.y);
+            r += float4(tex2Dlod(tex, float4(t0.x,  t12.y, 0, 0)).rgb, 1.0) * (w0.x  * w12.y);
+            r += float4(tex2Dlod(tex, float4(t12.x, t12.y, 0, 0)).rgb, 1.0) * (w12.x * w12.y);
+            r += float4(tex2Dlod(tex, float4(t3.x,  t12.y, 0, 0)).rgb, 1.0) * (w3.x  * w12.y);
+            r += float4(tex2Dlod(tex, float4(t12.x, t3.y,  0, 0)).rgb, 1.0) * (w12.x * w3.y);
+            return max(r.rgb / r.w, 0.0);
+        }
 
         ResolveOut fragResolve (v2fTri i, UNITY_VPOS_TYPE screenPos : VPOS)
         {
@@ -295,7 +319,6 @@ Shader "SolarCurtains/AuroraBlit"
             float  t    = tMean;
             if (t <= 0.0)
             {
-
                 float3 ro   = _CamPosRel.xyz;
                 float  b    = dot(ro, rd);
                 float  c    = dot(ro, ro) - _ShellParams.x * _ShellParams.x;
@@ -342,13 +365,6 @@ Shader "SolarCurtains/AuroraBlit"
                 float  marginTex = clamp(2.0 * moveTex, 1.0, 0.04 * _HistTexelSize.w);
                 conf *= saturate(min(edgeTex.x, edgeTex.y) / marginTex);
             }
-            if (!valid || conf <= 0.0)
-            {
-                o.near = float4(bN.rgb, cN.a);
-                o.far  = float4(bF.rgb, cF.a);
-                return o;
-            }
-
             float3 mN = 0, qN = 0, mF = 0, qF = 0;
             [unroll]
             for (int y = -1; y <= 1; y++)
@@ -363,6 +379,18 @@ Shader "SolarCurtains/AuroraBlit"
                 }
             }
             mN /= 9.0; qN /= 9.0; mF /= 9.0; qF /= 9.0;
+            bN.rgb = lerp(bN.rgb, mN, _TemporalParams2.z);
+            bF.rgb = lerp(bF.rgb, mF, _TemporalParams2.z);
+            if (!valid || conf <= 0.0)
+            {
+                o.near = float4(bN.rgb, cN.a);
+                o.far  = float4(bF.rgb, cF.a);
+                return o;
+            }
+
+            hN.rgb = historySharp(_HistNear, puv);
+            hF.rgb = historySharp(_HistFar,  puv);
+
             float3 sN = sqrt(max(qN - mN * mN, 0.0)), sF = sqrt(max(qF - mF * mF, 0.0));
 
             float3 hT    = hN.rgb + hF.rgb;
@@ -381,7 +409,9 @@ Shader "SolarCurtains/AuroraBlit"
             hNc = lerp(bN.rgb, hNc, conf);
             hFc = lerp(bF.rgb, hFc, conf);
 
-            float a = (1.0 - _TemporalParams.x) * wRec;
+            float3 lost  = abs(hN.rgb - clamp(hN.rgb, mN - g * sN, mN + g * sN)) + abs(hF.rgb - clamp(hF.rgb, mF - g * sF, mF + g * sF));
+            float  stale = saturate(dot(lost, 1.0) / max(dot(hN.rgb + hF.rgb + mT, 0.5), 1e-5) * 2.0 - 0.1);
+            float  a = lerp((1.0 - _TemporalParams.x) * wRec, 0.5, stale * 0.6);
             o.near = float4(lerp(hNc, cN.rgb, a), cN.a);
             o.far  = float4(lerp(hFc, cF.rgb, a), cF.a);
             return o;
@@ -414,7 +444,6 @@ Shader "SolarCurtains/AuroraBlit"
                 float2 uv = screenUV(screenPos.xy);
                 if (_BlitDebug > 0.5)
                 {
-
                     float  Tb = (_CloudOcclusion > 0.5) ? cloudBufferT(uv) : 1.0;
                     float  Te = cloudTransmittance(uv);
                     float4 nearC; float3 farC; float farVis;
@@ -458,7 +487,6 @@ Shader "SolarCurtains/AuroraBlit"
                 float3 p = v.vertex.xyz;
                 if (_OccluderHeightParams.y > 0.5)
                 {
-
                     float h = tex2Dlod(_OccluderHeightMap, float4(v.uv, 0.0, 0.0)).r;
                     p = normalize(p) * (_OccluderHeightParams.x + h);
                 }
@@ -472,6 +500,41 @@ Shader "SolarCurtains/AuroraBlit"
                 return o;
             }
             float4 fragDepth (v2fDepth i) : SV_Target { return float4(1.0 / max(i.eye, 1.0), 0.0, 0.0, 1.0); }
+            ENDCG
+        }
+
+        Pass
+        {
+            Blend Off
+            ZTest Always
+            ZWrite Off
+            Cull Off
+            CGPROGRAM
+            #pragma vertex   vertRing
+            #pragma fragment fragRing
+            #pragma target   3.0
+            float4 _RingPlane, _RingCam;
+            float  _RingFill;
+            struct v2fRing { float4 pos : SV_POSITION; float3 ray : TEXCOORD0; };
+            v2fRing vertRing (float4 vertex : POSITION)
+            {
+                v2fRing o;
+                o.pos = UnityObjectToClipPos(vertex);
+                o.ray = mul((float3x3)unity_ObjectToWorld, vertex.xyz);
+                return o;
+            }
+            float4 fragRing (v2fRing i) : SV_Target
+            {
+                float3 rd    = normalize(i.ray);
+                float  along = dot(rd, _RingPlane.xyz);
+                if (abs(along) > 1e-6)
+                {
+                    float t = -dot(_RingCam.xyz, _RingPlane.xyz) / along;
+                    float m = -dot(_RingCam.xyz, rd);
+                    if (t > 0.0 && t < m) discard;
+                }
+                return _RingFill.xxxx;
+            }
             ENDCG
         }
     }

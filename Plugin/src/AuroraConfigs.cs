@@ -8,7 +8,6 @@ using System.Text;
 
 namespace RVA
 {
-
     public static class AuroraConfigs
     {
         public const string PresetNodeName = "SOLARCURTAINS";
@@ -241,7 +240,6 @@ namespace RVA
 
         static void SortOrder()
         {
-
             int i = order.FindIndex(b => string.Equals(b, DefaultBody, StringComparison.OrdinalIgnoreCase));
             if (i > 0) { string k = order[i]; order.RemoveAt(i); order.Insert(0, k); }
         }

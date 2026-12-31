@@ -10,7 +10,6 @@ using UnityEngine;
 
 namespace RVA
 {
-
     [AttributeUsage(AttributeTargets.Field)]
     public class DevOnlyAttribute : Attribute { }
 
@@ -62,12 +61,12 @@ namespace RVA
         public float pinkBottom     = 1f;
         public float gainLow        = 3f;
         public float gainMid        = 0f;
-        public bool  naturalLook    = true;   // false = classic look
-        public float diffuseGlow    = 0.06f;  // natural look: soft glow around the arcs
-        public float arcThickness   = 0.030f; // natural look: x shell height
-        public float liveliness     = 1f;     // natural look: surges, jumping spikes, calm and active spells (0 = steady)
-        public float lowerFringe    = 0.65f;  // natural look: pink lower edge on green aurorae
-        public float midFill        = 0.8f;   // colour between low and high when gainMid is 0; 0 = old dark band
+        public bool  naturalLook    = true;
+        public float diffuseGlow    = 0.06f;
+        public float arcThickness   = 0.030f;
+        public float liveliness     = 1f;
+        public float lowerFringe    = 0.65f;
+        public float midFill        = 0.8f;
         public float gainHigh       = 3f;
         [DevOnly] public float highAltBoost   = 3f;
         [DevOnly] public float compressFactor = 0.9132f;
@@ -85,16 +84,27 @@ namespace RVA
         public bool  spotMode       = false;
         public float spotScale      = 3.5f;
         public float spotThreshold  = 0.60f;
-        public float spotTilt       = 59f;    // spots: magnetic axis tilt in degrees (Uranus 59, Neptune 47)
-        public float spotOffset     = 0.3f;   // spots: magnetic centre offset, x planet radius (Uranus 0.3, Neptune 0.55)
-        public float outerArcs      = 0f;     // natural look: moon footprint arcs and glow outside the oval (Jupiter 1)
-        public float outerArcGap    = 6f;     // natural look: how far out the outermost arc is, in degrees
-        public float polarGlow      = 0f;     // natural look: swirls and patches inside the oval (Jupiter 1)
-        public float ovalSpiral     = 0f;     // natural look: the oval opens into a spiral, in degrees (Saturn 4.5)
-        public float brightSide     = 0f;     // natural look: one side of the oval brighter than the other (Saturn 0.5)
-        public float spotSize       = 1f;     // spots: how much of the planet the patches cover (Uranus and Neptune 0.65)
-        public float spotStreaks    = 0f;     // spots: thin broken arcs inside the patches (Neptune 0.75)
-        public float ovalWobble     = 1f;     // natural look: how uneven the oval is (0 = smooth circle)
+        public float spotTilt       = 59f;
+        public float spotOffset     = 0.3f;
+        public float outerArcs      = 0f;
+        public float outerArcGap    = 6f;
+        public float polarGlow      = 0f;
+        public float ovalSpiral     = 0f;
+        public float brightSide     = 0f;
+        public float spotSize       = 1f;
+        public float spotLane       = 1f;
+        public float spotStreaks    = 0f;
+        public float magneticTilt   = -1f;
+        public float magneticLongitude = 0f;
+        public string turnsWithPlanet = "yes";
+        public float corotation     = -1f;
+        public bool  dawnSide       = false;
+        public float patchiness     = -1f;
+        public float ovalSway       = -1f;
+        public float curtainSpeed   = 1f;
+        public float nightSide      = 0.45f;
+        public float nightShift     = 2.5f;
+        public float ovalWobble     = 1f;
         public float foldStrength   = 0.3f;
         public float foldScale      = 4f;
         [DevOnly] public float bandSpacing    = 1.1746f;
@@ -117,8 +127,12 @@ namespace RVA
         public bool  stormToEquator  = false;
         public float stormReach      = 0.02f;
         public float stormFoldGain   = 1.5f;
-        public float stormDuration   = 14400f;   // average length of a whole storm, in seconds of game time
-        public float stormBrightness = 2f;       // how many times brighter at the peak of a full storm
+        public float stormGlobal     = 0f;
+        public float stormGlobalFrom = 0.5f;
+        public float stormGlobalBrightness = 0.4f;
+        public float stormRibbons    = 0.5f;
+        public float stormDuration   = 14400f;
+        public float stormBrightness = 2f;
         [DevOnly] public float arc2Appears          = 0.35f;
         [DevOnly] public float arc3Appears          = 0.6f;
         [DevOnly] public float baseActivity         = 0.1513f;
@@ -170,11 +184,15 @@ namespace RVA
         [Global] [DevOnly] public int cloudBufferFormat   = 2;
         [Global] [DevOnly] public bool cloudBufferFlipY    = false;
 
+        [Global] public string quality      = "auto";
+        [Global] public string globalStorms = "planet";
         [Global] public bool mapView           = true;
+        [Global] public bool mainMenu          = true;
         [Global] [DevOnly] public float mapRenderScale    = 0.3f;
         [Global] [DevOnly] public float mapAutoScaleMax   = 0.6f;
         [Global] [DevOnly] public int mapCompositeEvent = 0;
         [Global] public bool distantAutoScale = true;
+        [Global] public float visibleDistance = 20f;
         [Global] [DevOnly] public float distantMinAngleDeg = 0.5f;
 
         [Global] [DevOnly] public float debugMode = 0f;
@@ -294,6 +312,10 @@ namespace RVA
             arcThickness = other.arcThickness;
             lowerFringe = other.lowerFringe;
             liveliness = other.liveliness;
+            stormGlobal = other.stormGlobal;
+            stormGlobalFrom = other.stormGlobalFrom;
+            stormRibbons = other.stormRibbons;
+            stormGlobalBrightness = other.stormGlobalBrightness;
             stormDuration = other.stormDuration;
             stormBrightness = other.stormBrightness;
             gainHigh = other.gainHigh;
@@ -305,8 +327,19 @@ namespace RVA
             polarGlow = other.polarGlow;
             ovalSpiral = other.ovalSpiral;
             ovalWobble = other.ovalWobble;
+            magneticTilt = other.magneticTilt;
+            magneticLongitude = other.magneticLongitude;
+            turnsWithPlanet = other.turnsWithPlanet;
+            corotation = other.corotation;
+            dawnSide = other.dawnSide;
+            patchiness = other.patchiness;
+            ovalSway = other.ovalSway;
+            curtainSpeed = other.curtainSpeed;
+            nightSide = other.nightSide;
+            nightShift = other.nightShift;
             brightSide = other.brightSide;
             spotStreaks = other.spotStreaks;
+            spotLane = other.spotLane;
             spotSize = other.spotSize;
             colorLow = other.colorLow;
             colorMid = other.colorMid;

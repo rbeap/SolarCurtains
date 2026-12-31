@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace RVA
 {
-
     public class AuroraVesselLight : MonoBehaviour
     {
         const string LogPrefix = "[RVA:VesselLight]";
@@ -52,7 +51,9 @@ namespace RVA
         public float LastUpdateMs { get; private set; }
         public float CurrentIntensity { get { float s = 0f; for (int q = 0; q < Quadrants; q++) s += curI[q]; return s; } }
 
-        int Count => lightCount >= 4 ? 4 : lightCount >= 2 ? 2 : 1;
+        static bool Full => AuroraQuality.Index == 1;
+        int Steps => Full ? Mathf.Clamp(samples, 16, 128) : 16;
+        int Count => !Full ? 1 : lightCount >= 4 ? 4 : lightCount >= 2 ? 2 : 1;
 
         public void LogFrames(float seconds)
         {
@@ -115,7 +116,7 @@ namespace RVA
 
         void EnsureGrid()
         {
-            int n = Mathf.Clamp(samples, 16, 128);
+            int n = Steps;
             if (stepLon != null && stepCount == n) return;
             stepLon = new float[n];
             stepCount = n;
@@ -165,6 +166,8 @@ namespace RVA
             float   soft    = Mathf.Max(0.5f * Mathf.Max(altTop - altBase, 0f), latW * 1.5707963f * R);
             float   soft2   = soft * soft;
             float   c0      = auroraMaterial.GetFloat("_LatCenter");
+            float   nightShift = auroraMaterial.HasProperty("_NightShift") ? auroraMaterial.GetFloat("_NightShift") : 0f;
+            float   nightLon   = nightShift > 0f ? auroraMaterial.GetFloat("_BrightLon") * 2f * Mathf.PI : 0f;
             float   spacing = auroraMaterial.GetFloat("_BandSpacing");
             float   a2      = auroraMaterial.GetFloat("_Arc2Fade");
             float   a3      = auroraMaterial.GetFloat("_Arc3Fade");
@@ -209,6 +212,7 @@ namespace RVA
                             if (meander != null && meander.Sample(b, hemi, lon, out shift, out flare01, out width01, out lat, out ribbonW)) { }
                             else lat = cLat + shift;
                             if (ribbonW <= 0.001f) continue;
+                            if (nightShift > 0f) lat -= nightShift * Mathf.Cos(lon + Mathf.PI - nightLon);
                             lat = Mathf.Clamp(lat, -1f, 1f);
                             float latR = sign * lat * Mathf.PI * 0.5f;
                             float cl   = Mathf.Cos(latR);
@@ -260,6 +264,23 @@ namespace RVA
                 }
             }
 
+            float global = auroraMaterial.HasProperty("_GlobalStorm") ? auroraMaterial.GetFloat("_GlobalStorm") * auroraMaterial.GetFloat("_GlobalBright") : 0f;
+            if (global > 0.01f && V.sqrMagnitude < rL * rL)
+            {
+                float night = 1f;
+                for (int starIndex = 0; dayFade > 0.001f && starIndex < sunCount; starIndex++)
+                {
+                    Vector4 sun = sunDirections[starIndex];
+                    night *= 1f - dayFade * sun.w * AuroraNoise.SmoothStep(-0.2f, 0.05f, Vector3.Dot(up, worldToAurora * new Vector3(sun.x, sun.y, sun.z)));
+                }
+                float w = 0.6f * global * night * Mathf.PI / Mathf.Sqrt(hL * hL + soft2) / count;
+                for (int q = 0; q < count && w > 0f; q++)
+                {
+                    Vector3 side = east * (count == 1 ? 0f : (q & 1) == 0 ? -0.5f : 0.5f) + north * (count < 4 ? 0f : q < 2 ? -0.5f : 0.5f);
+                    wSum[q] += w; dirSum[q] += (up + side).normalized * w;
+                }
+            }
+
             float glow = auroraMaterial.HasProperty("_StormGlow") ? auroraMaterial.GetFloat("_StormGlow") : 1f;
             float norm = intensity * act * glow * Mathf.Sqrt(hL * hL + soft2) / Mathf.PI;
             float dt   = Mathf.Max(Time.deltaTime, 1e-4f);
@@ -275,7 +296,6 @@ namespace RVA
                 curI[q] = Mathf.Lerp(curI[q], target, k);
                 if (wSum[q] > 0f)
                 {
-
                     double sx = dirSum[q].x, sy = dirSum[q].y, sz = dirSum[q].z;
                     double sm = System.Math.Sqrt(sx * sx + sy * sy + sz * sz);
                     if (sm > 1e-30)
@@ -295,7 +315,7 @@ namespace RVA
                 l.range      = 4f * L;
                 l.intensity  = curI[q] * AttenCompensation;
                 l.color      = col;
-                l.renderMode = pixelLight ? LightRenderMode.ForcePixel : LightRenderMode.ForceVertex;
+                l.renderMode = pixelLight && Full ? LightRenderMode.ForcePixel : LightRenderMode.ForceVertex;
                 if (l.cullingMask != VesselLayers) l.cullingMask = VesselLayers;
             }
 
@@ -333,7 +353,6 @@ namespace RVA
 
         static bool Visible(Vector3 V, Vector3 dv, float d, float R)
         {
-
             float tt = Mathf.Clamp(-Vector3.Dot(V, dv) / (d * d), 0f, 1f);
             Vector3 q = V + dv * tt;
             float   r = R * 0.995f;

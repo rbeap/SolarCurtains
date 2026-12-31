@@ -168,7 +168,13 @@ namespace RVA
                        | ApplicationLauncher.AppScenes.VAB
                        | ApplicationLauncher.AppScenes.SPH;
             launcherButton = ApplicationLauncher.Instance.AddModApplication(
-                OpenWindow, CloseWindow, null, null, null, null, scenes, CreateIcon());
+                OpenWindow, CloseWindow, null, null, null, null, scenes, ToolbarIcon());
+        }
+
+        Texture2D ToolbarIcon()
+        {
+            var file = GameDatabase.Instance != null ? GameDatabase.Instance.GetTexture("SolarCurtains/Icons/toolbar", false) : null;
+            return file != null ? file : CreateIcon();
         }
 
         Texture2D CreateIcon()
@@ -231,7 +237,7 @@ namespace RVA
             }
             GUI.skin = HighLogic.Skin;
             float windowHeight = windowRect.height;
-            Rect drawnRect = GUI.Window(WindowId, windowRect, Draw, "Aurora style selector");
+            Rect drawnRect = GUI.Window(WindowId, windowRect, Draw, "Solar Curtains");
             windowRect.x = drawnRect.x;
             windowRect.y = drawnRect.y;
             windowRect.height = windowHeight;
@@ -302,6 +308,34 @@ namespace RVA
             {
                 GUILayout.Label("Urlum or Neidon aurora preset not found.");
             }
+
+            GUILayout.Space(4f);
+            GUILayout.BeginHorizontal();
+            GUILayout.FlexibleSpace();
+            GUILayout.Label("Quality", GUILayout.Width(60f));
+            int quality = AuroraQuality.Index;
+            int picked = GUILayout.SelectionGrid(quality, new[] { "Auto", "High", "Medium", "Low" }, 4, GUILayout.Width(300f));
+            if (picked != quality)
+            {
+                AuroraConfigs.Global.quality = AuroraQuality.Names[picked];
+                AuroraConfigs.SyncGlobals(AuroraConfigs.Global);
+                try { AuroraConfigs.SaveGlobals(); saveError = null; }
+                catch (Exception e) { saveError = e.Message; }
+            }
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            GUILayout.FlexibleSpace();
+            bool covered = AuroraConfigs.Global.cloudOcclusion;
+            if (GUILayout.Toggle(covered, "Clouds hide the aurora") != covered)
+            {
+                AuroraConfigs.Global.cloudOcclusion = !covered;
+                AuroraConfigs.SyncGlobals(AuroraConfigs.Global);
+                foreach (var flight in FindObjectsOfType<RVAFlightSetup>()) flight.ApplySettings();
+            }
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
 
             if (!string.IsNullOrEmpty(saveError))
                 GUILayout.Label("Could not save preferences: " + saveError);

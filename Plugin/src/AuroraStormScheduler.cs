@@ -5,7 +5,7 @@ using UnityEngine;
 [ExecuteAlways]
 public class AuroraStormScheduler : MonoBehaviour
 {
-    const float MaxAnimationWarpRate = 100f;
+    const float MaxAnimationWarpRate = 8f;
 
     public Material auroraMaterial;
 
@@ -32,10 +32,11 @@ public class AuroraStormScheduler : MonoBehaviour
     public float averageQuietDuration = RVA.AuroraSettings.DefaultAverageQuietDuration;
     [Range(0f, 1f)] public float minStormPeak = 0.4f;
     [Range(0f, 1f)] public float maxStormPeak = 1.0f;
-    public float stormDuration   = 14400f;   // average, whole storm, game time
+    public float stormDuration   = 14400f;
     public float stormBrightness = 2f;
+    public float globalCover = 0f, globalFrom = 0.5f;
     const float RampUpShare = 0.2f, PeakShare = 0.45f, RampDownShare = 0.35f;
-    const float MinStormSeconds = 20f;       // real time: time warp never makes an average storm shorter than this
+    const float MinStormSeconds = 20f;
 
     enum StormPhase { Quiet, RampUp, Peak, RampDown }
     public static readonly string[] PhaseNames = { "Quiet", "RampUp", "Peak", "RampDown" };
@@ -43,6 +44,7 @@ public class AuroraStormScheduler : MonoBehaviour
     public int PhaseIndex => (int)seq.phase;
     public float AnimationDeltaTime { get; private set; }
     float animTimeAccumulator = 0f;
+    float evolved = 0f;
     double lastAnimationGameTime;
     bool hasAnimationGameTime;
 
@@ -70,7 +72,6 @@ public class AuroraStormScheduler : MonoBehaviour
     {
         if (!sequences.TryGetValue(seed, out seq))
         {
-
             seq = new Sequence { rng = new System.Random(seed ^ System.Environment.TickCount) };
             sequences[seed] = seq;
             ResetSchedule();
@@ -114,12 +115,13 @@ public class AuroraStormScheduler : MonoBehaviour
 
     void Update()
     {
-
         if (auroraMaterial != null && transform.parent != null)
         {
             Vector3 c = transform.parent.position;
             auroraMaterial.SetVector("_PlanetCenter", new Vector4(c.x, c.y, c.z, 0f));
         }
+
+        PushMoons();
 
         float dt = Application.isPlaying ? GetAnimationDeltaTime() : 0.016f;
         AnimationDeltaTime = dt;
@@ -127,6 +129,8 @@ public class AuroraStormScheduler : MonoBehaviour
         animTimeAccumulator += dt * currentSpeed;
         if (auroraMaterial != null)
             auroraMaterial.SetFloat("_AnimTime", animTimeAccumulator);
+        if (auroraMaterial != null)
+            auroraMaterial.SetFloat("_Evolve", evolved);
 
         if (Application.isPlaying)
         {
@@ -134,6 +138,37 @@ public class AuroraStormScheduler : MonoBehaviour
         }
 
         ApplyParameters(currentStormIntensity);
+    }
+
+    public CelestialBody moonsOf;
+    CelestialBody[] moons;
+
+    void PushMoons()
+    {
+        if (moonsOf == null || auroraMaterial == null || !auroraMaterial.HasProperty("_MoonLon") || auroraMaterial.GetFloat("_OuterArcs") <= 0.001f) return;
+        if (moons == null) moons = FindMoons(moonsOf);
+        if (moons.Length < 3) return;
+        Quaternion toAurora = RVA.AuroraCoordinates.WorldToAurora(moonsOf.transform, moonsOf);
+        Vector4 lon = new Vector4(0f, 0f, 0f, 1f);
+        for (int k = 0; k < 3; k++)
+        {
+            Vector3 d = toAurora * (Vector3)(moons[k].position - moonsOf.position).normalized;
+            lon[k] = Mathf.Atan2(d.z, d.x) * 0.15915494f + 0.5f;
+        }
+        auroraMaterial.SetVector("_MoonLon", lon);
+    }
+
+    static CelestialBody[] FindMoons(CelestialBody planet)
+    {
+        var all = new System.Collections.Generic.List<CelestialBody>();
+        foreach (CelestialBody m in planet.orbitingBodies)
+            if (m != null && m.orbit != null && m.Radius > planet.Radius * 0.01) all.Add(m);
+        all.Sort((a, b) => a.orbit.semiMajorAxis.CompareTo(b.orbit.semiMajorAxis));
+        var known = new CelestialBody[3];
+        string[] names = { "Io", "Europa", "Ganymede" };
+        for (int k = 0; k < 3; k++) known[k] = all.Find(m => string.Equals(m.bodyName, names[k], System.StringComparison.OrdinalIgnoreCase));
+        if (known[0] != null && known[1] != null && known[2] != null) return known;
+        return all.Count >= 3 ? all.GetRange(0, 3).ToArray() : new CelestialBody[0];
     }
 
     float GetAnimationDeltaTime()
@@ -150,6 +185,13 @@ public class AuroraStormScheduler : MonoBehaviour
         double gameDelta = gameNow - lastAnimationGameTime;
         lastAnimationGameTime = gameNow;
         if (gameDelta <= 0d || wallDelta <= 0f) return 0f;
+        if (HighLogic.LoadedScene == GameScenes.MAINMENU) evolved += wallDelta * 0.05f;
+        else
+        {
+            double day = moonsOf != null && moonsOf.rotationPeriod != 0d ? System.Math.Abs(moonsOf.rotationPeriod) : 36000d;
+            evolved += Mathf.Min((float)(gameDelta / day * 3d) + wallDelta * 0.035f, wallDelta * 0.12f);
+        }
+        if (evolved > 4096f) evolved -= 4096f;
 
         return Mathf.Min((float)gameDelta, wallDelta * MaxAnimationWarpRate);
     }
@@ -159,7 +201,6 @@ public class AuroraStormScheduler : MonoBehaviour
         double gameNow = GameTimeNow();
         if (seq.phase != StormPhase.Quiet)
         {
-            // Under time warp the storm runs slower than game time, or it would be over within a few frames.
             if (gameNow < seq.phaseStart) seq.phaseStart = gameNow;
             else if (Time.frameCount != seq.lastFrame && Time.frameCount - seq.lastFrame < 30)
             {
@@ -183,7 +224,6 @@ public class AuroraStormScheduler : MonoBehaviour
                 currentStormIntensity = 0f;
                 if (averageQuietDuration != seq.mean && averageQuietDuration > 0f && seq.mean > 0f)
                 {
-
                     float frac = seq.phaseDuration > 0f ? Mathf.Clamp01((float)(elapsed / seq.phaseDuration)) : 1f;
                     seq.phaseDuration *= averageQuietDuration / seq.mean;
                     seq.phaseStart     = gameNow - frac * seq.phaseDuration;
@@ -246,12 +286,12 @@ public class AuroraStormScheduler : MonoBehaviour
         if (auroraMaterial != null)
         {
             auroraMaterial.SetFloat("_StormGlow", Mathf.Lerp(1f, stormBrightness, i));
+            auroraMaterial.SetFloat("_GlobalStorm", GlobalCover(i));
             auroraMaterial.SetFloat("_Activity",  Mathf.Lerp(baseMatActivity,  stormMatActivity,  i));
             auroraMaterial.SetFloat("_AnimSpeed", Mathf.Lerp(baseMatAnimSpeed, stormMatAnimSpeed, i));
             auroraMaterial.SetFloat("_AltTop",    Mathf.Lerp(baseMatAltTop,    stormMatAltTop,    i) * worldScale);
             if (driveOval)
             {
-
                 auroraMaterial.SetFloat("_LatCenter",   Mathf.Lerp(baseLatCenter,   stormLatCenter,   i));
                 auroraMaterial.SetFloat("_BandSpacing", Mathf.Lerp(baseBandSpacing, stormBandSpacing, i));
                 auroraMaterial.SetFloat("_LatWidth",    Mathf.Lerp(baseLatWidth,    stormLatWidth,    i));
@@ -260,6 +300,13 @@ public class AuroraStormScheduler : MonoBehaviour
                 auroraMaterial.SetFloat("_Arc3Fade",    ArcFade(arc3Threshold, i));
             }
         }
+    }
+
+    float GlobalCover(float i)
+    {
+        if (globalCover <= 0f) return 0f;
+        float u = Mathf.Clamp01((i - globalFrom) / 0.75f);
+        return globalCover * u * u * (3f - 2f * u);
     }
 
     public static float ArcFade(float threshold, float intensity)
@@ -279,6 +326,7 @@ public class AuroraStormScheduler : MonoBehaviour
 
     static double GameTimeNow()
     {
+        if (HighLogic.LoadedScene == GameScenes.MAINMENU) return Time.realtimeSinceStartup;
         return Application.isPlaying
             ? Planetarium.GetUniversalTime()
 #if UNITY_EDITOR

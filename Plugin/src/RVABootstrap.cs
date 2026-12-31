@@ -10,16 +10,14 @@ using UnityEngine;
 
 namespace RVA
 {
-
     [KSPAddon(KSPAddon.Startup.MainMenu, true)]
     public class RVABootstrap : MonoBehaviour
     {
         public static Shader AuroraShader { get; private set; }
 
-        public const int ShaderBuild = 1143;
+        public const int ShaderBuild = 1150;
         const int NaturalLookBuild = 1139;
 
-        // The natural look lives in the shader, so an older bundle keeps the classic one.
         public static bool NaturalLookAvailable => ShaderBuildFound >= NaturalLookBuild;
 
         public static int ShaderBuildFound { get; private set; }
@@ -51,7 +49,6 @@ namespace RVA
             Log("Bodies:\n" + AuroraConfigs.Describe());
             if (!hadFile)
             {
-
                 try { AuroraConfigs.SaveGlobals(); Log($"Settings: wrote the default shared settings file to {AuroraSettings.FilePath}"); }
                 catch (System.Exception e) { LogWarn($"Settings: could not write {AuroraSettings.FilePath} ({e.GetType().Name}: {e.Message}), running on built-in defaults"); }
             }
@@ -66,7 +63,6 @@ namespace RVA
 
             if (!File.Exists(bundlePath))
             {
-
                 string found = FindBundleFallback();
                 if (found == null)
                 {
@@ -115,7 +111,7 @@ namespace RVA
 
             ShaderBuildFound = ReadShaderBuild(AuroraShader);
             if (ShaderBuildMatches) Log($"Shader build {ShaderBuildFound} matches the plugin");
-            else LogWarn($"SHADER / PLUGIN MISMATCH: bundle is shader build {ShaderBuildFound}, this DLL expects {ShaderBuild}. Rebuild the bundle and the DLL from the same kit.");
+            else LogWarn($"Shader and plugin versions differ (bundle {ShaderBuildFound}, plugin {ShaderBuild}). Reinstall the mod, or rebuild both.");
 
             ShaderLoaded = true;
             Log("Shaders ready");
@@ -427,6 +423,7 @@ namespace RVA
             storm.worldScale     = worldScale;
             int seed = (HighLogic.CurrentGame != null ? HighLogic.CurrentGame.Seed : 0)
                      ^ body.bodyName.GetHashCode();
+            storm.moonsOf = body;
             storm.Seed(seed);
             Log($"  AuroraStormScheduler attached (worldScale={worldScale}, seed={seed})");
 
@@ -468,9 +465,11 @@ namespace RVA
             material.SetFloat("_OuterGap",       Mathf.Clamp(s.outerArcGap, 1f, 20f));
             material.SetFloat("_PolarGlow",      Mathf.Clamp(s.polarGlow, 0f, 2f));
             material.SetFloat("_Spiral",         Mathf.Clamp(s.ovalSpiral, 0f, 12f));
+            if (bodyName != null) AuroraCoordinates.Configure(bodyName, s);
             material.SetFloat("_Wobble",         Mathf.Clamp(s.ovalWobble, 0f, 1.5f));
             material.SetFloat("_BrightSide",     Mathf.Clamp(s.brightSide, 0f, 0.9f));
             material.SetFloat("_SpotSize",       Mathf.Clamp(s.spotSize, 0.2f, 1.5f));
+            material.SetFloat("_SpotLane",       Mathf.Clamp01(s.spotLane));
             material.SetFloat("_SpotStreaks",    Mathf.Clamp01(s.spotStreaks));
             material.SetFloat("_WidthVariance",  s.widthVariance);
             material.SetFloat("_HeightVariance", s.heightVariance);
@@ -480,6 +479,13 @@ namespace RVA
             var bn = AuroraBlueNoise.Texture;
             if (bn != null) material.SetTexture("_BlueNoise", bn);
             material.SetFloat("_BlueNoiseOn",    bn != null ? 1f : 0f);
+            material.SetTexture("_NoiseVol", AuroraNoiseVolume.Texture);
+            CelestialBody owner = bodyName != null && FlightGlobals.fetch != null ? FlightGlobals.Bodies.Find(x => x.bodyName == bodyName) : null;
+            float patches = s.patchiness >= 0f ? s.patchiness : owner != null && !owner.hasSolidSurface ? 0.6f : 0f;
+            material.SetFloat("_Drift",          s.spotMode ? 0f : Mathf.Clamp01(patches));
+            float sway = s.ovalSway >= 0f ? s.ovalSway : owner != null && !owner.hasSolidSurface ? 1f : 0f;
+            material.SetFloat("_Flow",           Mathf.Clamp(s.curtainSpeed, 0f, 3f));
+            material.SetFloat("_Sway",           Mathf.Clamp(sway, 0f, 2f));
             material.SetFloat("_CloudTopAlt",    AuroraCloudTops.EffectiveKm(s, bodyName) * 1000f * unitsPerMetre);
             material.SetFloat("_CloudBaseAlt",   AuroraCloudTops.EffectiveBaseKm(s, bodyName) * 1000f * unitsPerMetre);
             material.SetFloat("_StepLength",     s.stepLength);
@@ -500,6 +506,8 @@ namespace RVA
             bool natural = s.naturalLook && RVABootstrap.NaturalLookAvailable;
             material.SetFloat("_GainHigh",       s.gainHigh);
             material.SetFloat("_LatQuiet",       s.latCenter);
+            material.SetFloat("_GlobalBright",   Mathf.Clamp(s.stormGlobalBrightness, 0f, 2f));
+            material.SetFloat("_GlobalRibbons",  Mathf.Clamp01(s.stormRibbons));
             material.SetFloat("_HighAltBoost",   s.highAltBoost);
             material.SetFloat("_CompressFactor", s.compressFactor);
             material.SetFloat("_RayThreshold",   s.rayThreshold);
@@ -521,8 +529,6 @@ namespace RVA
             material.SetColor("_ColorHigh", s.colorHigh);
             if (!natural && s.gainMid <= 0.001f && s.midFill > 0f)
             {
-                // With no mid colour the shader blends low -> black -> high, which leaves a dark band
-                // across every curtain. Fill it with the blend of its neighbours instead.
                 Color lo = s.colorLow * s.gainLow, hi = s.colorHigh * s.gainHigh;
                 Color mid = Color.Lerp(lo, hi, 0.45f) * Mathf.Clamp01(s.midFill);
                 mid.a = 1f;
@@ -540,10 +546,8 @@ namespace RVA
 
                 Color low = s.colorLow;
                 bool green = low.g > low.r * 1.5f && low.g > low.b * 1.5f;
-                material.SetFloat("_Fringe", green ? Mathf.Max(s.lowerFringe, 0f) : 0f);   // nitrogen edge, oxygen skies only
+                material.SetFloat("_Fringe", green ? Mathf.Max(s.lowerFringe, 0f) : 0f);
 
-                // The stock green is a yellowish lime once it gets bright. Shift only that default
-                // towards the real 557.7 nm look; colours set in a config are left alone.
                 if (Near(low, new Color(0.4f, 1f, 0.192f)))
                     material.SetColor("_ColorLow", new Color(0.13f, 1f, 0.33f, 1f));
                 if (Near(s.colorHigh, new Color(1f, 0.213f, 0.244f)))
@@ -580,12 +584,17 @@ namespace RVA
             storm.stormDuration        = Mathf.Max(s.stormDuration, 10f);
             storm.stormBrightness      = Mathf.Max(s.stormBrightness, 0f);
 
+            bool everywhere = string.Equals(s.globalStorms, "all", System.StringComparison.OrdinalIgnoreCase);
+            bool never      = string.Equals(s.globalStorms, "off", System.StringComparison.OrdinalIgnoreCase)
+                              || s.spotMode || !(s.naturalLook && RVABootstrap.NaturalLookAvailable);
+            storm.globalCover = never ? 0f : Mathf.Clamp01(everywhere && s.stormGlobal <= 0f ? 1f : s.stormGlobal);
+            storm.globalFrom  = Mathf.Clamp(s.stormGlobalFrom, 0f, 0.6f);
+
             storm.driveOval          = true;
             storm.baseLatCenter      = s.latCenter;
             storm.baseBandSpacing    = s.bandSpacing * Mathf.Max(s.ovalQuietSpread, 0f);
             if (s.stormToEquator)
             {
-
                 float top   = Mathf.Clamp01(s.latCenter + 0.04f * storm.baseBandSpacing);
                 float reach = Mathf.Clamp(s.stormReach, 0f, top);
                 float span  = Mathf.Max(top - reach, 0.001f);
@@ -593,7 +602,6 @@ namespace RVA
                 storm.stormBandSpacing = span / 0.09f;
                 if (s.naturalLook && RVABootstrap.NaturalLookAvailable && !s.spotMode)
                 {
-                    // The natural look has no separate bands to spread out, so the oval itself goes all the way.
                     storm.stormLatCenter   = Mathf.Max(s.stormReach, 0.08f);
                     storm.stormBandSpacing = storm.baseBandSpacing;
                 }
@@ -770,11 +778,10 @@ namespace RVA
 
             AuroraStarLighting.Apply(material, body, s.stars, scaledSpace: false, eclipses: s.eclipses);
         }
-        // Skips the raymarch when no part of the oval can be above the horizon, e.g. launching from
-        // the equator. Uses the shader's own (generous) latitude limits, so nothing visible is cut.
         bool AuroraInReach(Vector3 camRel, AuroraSettings s)
         {
             if (material.GetFloat("_SpotMode") > 0.5f) return true;
+            if (material.HasProperty("_GlobalStorm") && material.GetFloat("_GlobalStorm") > 0.001f) return true;
             float dist = camRel.magnitude;
             float top  = radius + material.GetFloat("_AltTop")
                        + (material.GetFloat("_AltTop") - material.GetFloat("_AltBase")) * 1.6f * material.GetFloat("_Spikiness");
@@ -787,7 +794,7 @@ namespace RVA
             if (material.GetFloat("_Look") > 0.5f)
             {
                 float shell = (top - radius) / radius;
-                lowest = (material.GetFloat("_LatCenter") - 0.09f) * 90f
+                lowest = (material.GetFloat("_LatCenter") - 0.09f) * 90f - Mathf.Max(s.nightShift, 0f)
                        - shell * (2.2f + 3.3333f * material.GetFloat("_FoldStrength")) * Mathf.Rad2Deg;
             }
             if (lowest <= 0f) return true;
@@ -795,7 +802,7 @@ namespace RVA
             Quaternion toAurora = AuroraCoordinates.WorldToAurora(body.transform, body);
             float camLat = Mathf.Abs(Mathf.Asin(Mathf.Clamp((toAurora * camRel).y / dist, -1f, 1f))) * Mathf.Rad2Deg;
             float reach  = (Mathf.Acos(radius / dist) + Mathf.Acos(radius / top)) * Mathf.Rad2Deg;
-            return camLat + reach + 1f >= lowest;
+            return camLat + reach + (AuroraShape.IsFlat(body) ? 10f : 1f) >= lowest;
         }
 
         bool   planetModelLogged;
@@ -803,15 +810,28 @@ namespace RVA
 
         public float LocalSpanDeg { get; private set; }
 
+        bool insideAurora;
+
+        void NoteInside(float height, AuroraSettings s)
+        {
+            float low = radius * s.altBaseFraction, high = radius * (s.altBaseFraction + s.altTopFraction);
+            insideAurora = insideAurora ? height > low * 0.5f && height < high * 1.1f
+                                        : height > low * 0.7f && height < high;
+            AuroraQuality.Inside = insideAurora;
+        }
+
         float LocalRenderScale(AuroraSettings s, Camera cam)
         {
             float cfg = Mathf.Clamp(s.renderScale, 0.1f, 1f);
-            // Fine rays need more pixels than the classic look did.
             if (s.naturalLook && RVABootstrap.NaturalLookAvailable) cfg = Mathf.Max(cfg, 0.35f);
             LocalSpanDeg = 0f;
             if (!s.distantAutoScale || cam == null || body == null || renderer == null) return cfg;
             float top  = radius * (1f + s.altBaseFraction + s.altTopFraction * Mathf.Max(s.stormHeightGain, 1f));
             float dist = (cam.transform.position - body.transform.position).magnitude;
+            NoteInside(dist - radius, s);
+            float fresh = insideAurora && AuroraQuality.Index != 1 ? 0.85f : 1f;
+            cfg *= fresh;
+            renderer.temporalUpscale = Mathf.Clamp(s.temporalUpscale / fresh, 1f, 4f);
             float half = dist <= top ? 90f : Mathf.Asin(Mathf.Clamp01(top / dist)) * Mathf.Rad2Deg;
             LocalSpanDeg = 2f * half;
             return ScaledAuroraInstance.BudgetScale(cfg, 1f, renderer.renderScale, cam, LocalSpanDeg);

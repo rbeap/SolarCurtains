@@ -100,8 +100,8 @@ Shader "SolarCurtains/Aurora"
 
         _UseSceneDepth ("Occlude by scene depth (0 or 1)", Float) = 0.0
 
-        _CloudTopAlt   ("Cloud top altitude (set by C#)", Float) = 0.0
-        _CloudBaseAlt ("Cloud base altitude (carried on the material for the composite's horizon boost; the march does not read it)", Float) = 0.0
+        _CloudTopAlt   ("Cloud top altitude", Float) = 0.0
+        _CloudBaseAlt ("Cloud base altitude", Float) = 0.0
 
         _FarSplit      ("Split at the cloud shell (0 or 1)", Float) = 0.0
 
@@ -112,25 +112,37 @@ Shader "SolarCurtains/Aurora"
 
         _DebugMode   ("Debug mode (0 = off)", Float) = 0.0
 
-        _RVAShaderBuild ("Shader build (read by C#)", Float) = 1143
+        _Flow   ("Travel speed of the curtains", Range(0, 3)) = 1
+        _Sway   ("Waves along the oval", Range(0, 2)) = 0
+        _RVAShaderBuild ("Shader build (read by C#)", Float) = 1150
         _Look    ("Look (0 = classic, 1 = natural)", Float) = 1.0
-        _Thin    ("Natural: arc half thickness (x shell height)", Range(0.002, 0.1)) = 0.030
-        _Diffuse ("Natural: diffuse glow", Range(0, 1)) = 0.05
-        _Lively  ("Natural: how much it changes over time", Range(0, 1.5)) = 1.0
-        _Fringe  ("Natural: lower fringe", Range(0, 2)) = 1.0
-        _ColorFringe ("Natural: lower fringe colour", Color) = (1.0, 0.25, 0.75, 1.0)
-        _OuterArcs ("Natural: arcs outside the oval", Range(0, 2)) = 0
-        _OuterGap  ("Natural: distance of the outermost arc (degrees)", Range(1, 20)) = 6
-        _PolarGlow ("Natural: emission inside the oval", Range(0, 2)) = 0
-        _Spiral    ("Natural: oval opens into a spiral (degrees)", Range(0, 12)) = 0
-        _Wobble    ("Natural: how uneven the oval is", Range(0, 1.5)) = 1
-        _BrightSide ("Natural: one side brighter", Range(0, 0.9)) = 0
-        _StormGlow ("Storm brightness (driven by C#)", Float) = 1
+        _Thin    ("Arc thickness", Range(0.002, 0.1)) = 0.030
+        _Diffuse ("Diffuse glow", Range(0, 1)) = 0.05
+        _Lively  ("Liveliness", Range(0, 1.5)) = 1.0
+        _Fringe  ("Lower fringe", Range(0, 2)) = 1.0
+        _ColorFringe ("Lower fringe colour", Color) = (1.0, 0.25, 0.75, 1.0)
+        _OuterArcs ("Outer arcs", Range(0, 2)) = 0
+        _OuterGap  ("Outer arc distance (degrees)", Range(1, 20)) = 6
+        _PolarGlow ("Polar glow", Range(0, 2)) = 0
+        _Spiral    ("Oval spiral (degrees)", Range(0, 12)) = 0
+        _Wobble    ("Oval wobble", Range(0, 1.5)) = 1
+        _BrightSide ("Bright side", Range(0, 0.9)) = 0
+        _BrightLon ("Bright side longitude", Float) = 0.18
+        _NightShift ("Night side shift", Float) = 0
+        _StormGlow ("Storm brightness", Float) = 1
         _LatQuiet ("Latitude center outside storms (set by C#)", Float) = 0.65
-        _SpotStreaks ("Spots: thin arcs inside the patches", Range(0, 1)) = 0
-        _SpotSize ("Spots: size of the patches", Range(0.2, 1.5)) = 1
-        _SpotTilt   ("Spots: magnetic axis tilt (degrees)", Range(0, 90)) = 59
-        _SpotOffset ("Spots: magnetic centre offset (x radius)", Range(0, 0.7)) = 0.3
+        _GlobalStorm ("Global storm", Range(0, 1)) = 0
+        _GlobalRibbons ("Global storm ribbons", Range(0, 1)) = 0.5
+        _GlobalBright ("Global storm brightness", Range(0, 2)) = 0.4
+        _MoonLon ("Moon longitudes", Vector) = (0, 0, 0, 0)
+        _NoiseVol ("Noise", 3D) = "" {}
+        _Drift  ("Patchiness", Range(0, 1)) = 0
+        _Evolve ("Patch time", Float) = 0
+        _SpotStreaks ("Spot streaks", Range(0, 1)) = 0
+        _SpotLane ("Spot lane", Range(0, 1)) = 1
+        _SpotSize ("Spot size", Range(0.2, 1.5)) = 1
+        _SpotTilt   ("Spot tilt (degrees)", Range(0, 90)) = 59
+        _SpotOffset ("Spot offset", Range(0, 0.7)) = 0.3
     }
 
     SubShader
@@ -184,7 +196,7 @@ Shader "SolarCurtains/Aurora"
             struct v2f
             {
                 float4 pos       : SV_POSITION;
-                float3 worldPos  : TEXCOORD0;
+                float3 viewRay   : TEXCOORD0;
                 float4 screenPos : TEXCOORD1;
             };
 
@@ -192,47 +204,25 @@ Shader "SolarCurtains/Aurora"
             {
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
-                o.worldPos  = mul(unity_ObjectToWorld, v.vertex).xyz - _PlanetCenter.xyz;
+                o.viewRay   = mul((float3x3)unity_ObjectToWorld, v.vertex.xyz);
                 o.screenPos = ComputeScreenPos(o.pos);
                 return o;
             }
 
             float  _Look, _Thin, _Diffuse, _Fringe, _Lively;
-            float  _OuterArcs, _OuterGap, _PolarGlow, _Spiral, _Wobble, _BrightSide, _SpotStreaks, _SpotSize, _SpotTilt, _SpotOffset, _StormGlow, _LatQuiet;
+            float  _OuterArcs, _OuterGap, _PolarGlow, _Spiral, _Wobble, _BrightSide, _BrightLon, _NightShift, _SpotStreaks, _SpotLane, _SpotSize, _SpotTilt, _SpotOffset, _StormGlow, _LatQuiet, _GlobalStorm, _GlobalRibbons, _GlobalBright;
+            float4 _MoonLon;
             float4 _ColorFringe;
-            uint hashLattice(int3 i)
-            {
-                uint h = (uint)i.x * 0x9E3779B1u;
-                h = (h ^ (uint)i.y) * 0x85EBCA77u;
-                h = (h ^ (uint)i.z) * 0xC2B2AE3Du;
-                h ^= h >> 15;
-                h *= 0x27D4EB2Fu;
-                h ^= h >> 13;
-                return h >> 8;
-            }
-            float hash(int3 i) { return (float)hashLattice(i) * (1.0 / 16777216.0); }
+            float  _Drift, _Evolve, _Sway, _Flow;
+            sampler3D _NoiseVol;
+            #define NOISE_CELL (1.0 / 64.0)
+            float4 lattice(float3 cell) { return tex3Dlod(_NoiseVol, float4((cell + 0.5) * NOISE_CELL, 0.0)); }
 
             float noise3(float3 p)
             {
                 float3 fl = floor(p);
-                int3   i  = (int3)fl;
                 float3 f  = p - fl;
-                f = f * f * (3.0 - 2.0 * f);
-                float n000 = hash(i + int3(0,0,0));
-                float n100 = hash(i + int3(1,0,0));
-                float n010 = hash(i + int3(0,1,0));
-                float n110 = hash(i + int3(1,1,0));
-                float n001 = hash(i + int3(0,0,1));
-                float n101 = hash(i + int3(1,0,1));
-                float n011 = hash(i + int3(0,1,1));
-                float n111 = hash(i + int3(1,1,1));
-                float nx00 = lerp(n000, n100, f.x);
-                float nx10 = lerp(n010, n110, f.x);
-                float nx01 = lerp(n001, n101, f.x);
-                float nx11 = lerp(n011, n111, f.x);
-                float nxy0 = lerp(nx00, nx10, f.y);
-                float nxy1 = lerp(nx01, nx11, f.y);
-                return lerp(nxy0, nxy1, f.z);
+                return tex3Dlod(_NoiseVol, float4((fl + f * f * (3.0 - 2.0 * f) + 0.5) * NOISE_CELL, 0.0)).r;
             }
 
             float fbm(float3 p)
@@ -272,18 +262,12 @@ Shader "SolarCurtains/Aurora"
             float4 noise3d(float3 p)
             {
                 float3 fl = floor(p);
-                int3   i  = (int3)fl;
                 float3 f  = p - fl;
                 float3 u  = f * f * (3.0 - 2.0 * f);
                 float3 du = 6.0 * f * (1.0 - f);
-                float a = hash(i + int3(0,0,0));
-                float b = hash(i + int3(1,0,0));
-                float c = hash(i + int3(0,1,0));
-                float d = hash(i + int3(1,1,0));
-                float e = hash(i + int3(0,0,1));
-                float f1= hash(i + int3(1,0,1));
-                float g = hash(i + int3(0,1,1));
-                float h = hash(i + int3(1,1,1));
+                float4 lo = lattice(fl), hi = lattice(fl + float3(0, 0, 1));
+                float a = lo.r, b = lo.g, c = lo.b, d = lo.a;
+                float e = hi.r, f1 = hi.g, g = hi.b, h = hi.a;
                 float k0 = a, k1 = b - a, k2 = c - a, k3 = e - a;
                 float k4 = a - b - c + d, k5 = a - c - e + g, k6 = a - b - e + f1;
                 float k7 = -a + b + c - d + e - f1 - g + h;
@@ -345,7 +329,6 @@ Shader "SolarCurtains/Aurora"
 
             float ribbonDistance(float F, float4 fold, SampleGeo geo)
             {
-
                 float  gE = dot(fold.yzw, geo.east3);
                 float  gN = dot(fold.yzw, geo.north3);
                 float2 gradArc = float2(gE, 0.063662 + gN);
@@ -373,7 +356,6 @@ Shader "SolarCurtains/Aurora"
                               float seedOffset, float detail, float pxI, float envPx,
                               inout float4 foldCache, inout float foldCached, BandTweak tw)
             {
-
                 const float3 drift = float3(0.57735, 0.57735, 0.57735);
                 float altitude       = geo.altitude;
                 float internalAltTop = geo.internalAltTop;
@@ -515,7 +497,6 @@ Shader "SolarCurtains/Aurora"
                 float density  = 0.0;
                 if (!(boundsOk && patMax * latGate * 1.0001 <= thrH))
                 {
-
                     float fpN = envPx / max(localCeiling, 1e-4);
                     float bs  = clamp(max(_BottomSoftness, fpN), 0.02, 0.5);
                     float ts  = clamp(1.5 * fpN, 0.15, 1.0);
@@ -550,7 +531,6 @@ Shader "SolarCurtains/Aurora"
                         float f16 = saturate((rayCell / 16.1 / px - 1.0) * 0.5);
                         if (f7 > 0.0)
                         {
-
                             float3 r7 = rotXZ(raySpace, 0.4848096, 0.8746197);
                             float3 dp = r7 * 7.0 + drift * (t * 0.6) + 11.7;
                             float  d7 = lerp(0.5, noise3(dp), f7) * 0.6;
@@ -573,7 +553,6 @@ Shader "SolarCurtains/Aurora"
 
                     if (!(boundsOk && rayPattern * latGate * 1.0001 <= thrH))
                     {
-
                         if (needG)
                         {
                             float3 gs = hpN * (0.25 * _NoiseScale) + float3(seedOffset * 2.3 + 41.0, 0, 0) + drift * (t * 0.12);
@@ -614,7 +593,6 @@ Shader "SolarCurtains/Aurora"
                 float latS = asin(clamp(g.p.y / g.r, -1.0, 1.0)) / 1.5707963;
                 if (spots)
                 {
-                    // Uranus approximation: 59-degree dipole tilt and 0.3-radius offset.
                     float3 magneticAxis = float3(0.8571673, 0.5150381, 0.0);
                     float3 magneticPosition = sP - float3(0.0, 0.0, 3.0);
                     float3 magneticDirection = normalize(magneticPosition);
@@ -622,7 +600,6 @@ Shader "SolarCurtains/Aurora"
                 }
 
                 float preGate = _LatWidth * (1.0 + _WidthVariance) * (1.0 + _TopSpread) + 0.23 + 0.65 * _FoldStrength + 0.01;
-                // Patch mode uses two separated bands around each magnetic pole.
                 float c1Lat = spots ? saturate(_LatCenter + 0.10) : _LatCenter;
                 float c2Lat = spots ? saturate(_LatCenter - 0.10) : _LatCenter - 0.05 * _BandSpacing;
                 float c3Lat = _LatCenter + 0.04 * _BandSpacing;
@@ -637,7 +614,6 @@ Shader "SolarCurtains/Aurora"
                 float mMin = min(mN, mS);
                 if (!spots && mMin > 0.0)
                 {
-
                     return float3(0, 0.5, mMin * 1.5707963 * (_SphereRadius + _AltBase) * 0.999);
                 }
 
@@ -700,21 +676,21 @@ Shader "SolarCurtains/Aurora"
                 return     lerp(c, high,  smoothstep(c2 - h2, c2 + h2, a));
             }
 
+            float sphereDisc(float3 ro, float3 rd, float b, float rad)
+            {
+                float3 q = ro - b * rd;
+                return rad * rad - dot(q, q);
+            }
+
             float2 raySphereShell(float3 ro, float3 rd, float rOut)
             {
                 float b = dot(ro, rd);
-                float c = dot(ro, ro) - rOut * rOut;
-                float disc = b*b - c;
+                float disc = sphereDisc(ro, rd, b, rOut);
                 if (disc < 0) return float2(-1, -1);
                 float sd = sqrt(disc);
                 return float2(max(-b - sd, 0), -b + sd);
             }
 
-            // ---------------------------------------------------------------- Uranus / Urlum (_SpotMode)
-            // After Hubble (Lamy et al. 2012, 2017) and JWST/NIRSpec (Tiranti et al. 2026): no curtains
-            // and no rays. Soft extended spots and broken bands sit around two magnetic poles that are
-            // tilted 59 degrees and off-centre, the layer is tall and peaks about 1000 km up, spots
-            // brighten and fade, and a darker lane separates the bands from a faint planet-wide glow.
             float spotAt(float3 m, float lat, float lon, float size)
             {
                 float cl = cos(lat);
@@ -731,16 +707,16 @@ Shader "SolarCurtains/Aurora"
                 float3 axis = float3(tiltS, tiltC, 0.0);
                 float3 m0 = normalize(sP - float3(0.0, 0.0, _SpotOffset * 10.0));
 
-                // slow turbulent warp, so edges are ragged and nothing is a clean circle
-                float3 q = m0 * 3.1 + float3(t * 0.020, 5.0, -t * 0.015);
+                float  ts = t * (1.0 + 2.5 * _Sway);
+                float3 q = m0 * 3.1 + float3(ts * 0.020, 5.0, -ts * 0.015);
                 float3 wv = float3(noise3(q), noise3(q + 17.0), noise3(q + 41.0)) - 0.5;
-                float3 q2 = m0 * 9.0 + float3(3.0, -t * 0.05, t * 0.04);
+                float3 q2 = m0 * 9.0 + float3(3.0, -ts * 0.05, ts * 0.04);
                 wv += (float3(noise3(q2), noise3(q2 + 23.0), noise3(q2 + 57.0)) - 0.5) * 0.35;
                 float3 md = normalize(m0 + wv * 0.36);
 
                 float  my = dot(md, axis);
                 float3 e1 = float3(-tiltC, tiltS, 0.0);
-                float3 m  = float3(dot(md, e1), my, md.z);          // magnetic frame, y = magnetic pole
+                float3 m  = float3(dot(md, e1), my, md.z);
                 float  south = my < 0.0 ? 1.0 : 0.0;
                 float  ay  = abs(my);
                 float3 mm  = float3(m.x, ay, m.z);
@@ -748,7 +724,6 @@ Shader "SolarCurtains/Aurora"
                 float  size = clamp(0.35 / max(_SpotScale, 0.05), 0.4, 2.5);
                 float  act = saturate(_Activity);
 
-                // one pole has the weaker field: its band is wider and fainter
                 float ring  = lerp(0.36, 0.50, south) * _SpotSize;
                 float width = lerp(0.13, 0.20, south) * _SpotSize;
                 float gain  = lerp(1.0, 0.62, south);
@@ -759,7 +734,6 @@ Shader "SolarCurtains/Aurora"
                 arc = arc * arc * (0.45 + 1.1 * noise3(mm * 2.6 + float3(south * 9.0, t * 0.03, 0.0)));
                 float band = exp(-x * x) * arc;
 
-                // bright spots on the band, each with its own rhythm
                 float spots = 0.0;
                 [loop]
                 for (int k = 0; k < 4; k++)
@@ -769,7 +743,7 @@ Shader "SolarCurtains/Aurora"
                     float lk = ph * 6.2831853 + t * 0.006 * (ph - 0.5);
                     float ck = ring + (frac(ph * 7.31) - 0.5) * 0.22 * _SpotSize;
                     float sk = lerp(0.10, 0.22, frac(ph * 3.77)) * size * _SpotSize;
-                    float bt = noise3(float3(t * 0.05 + fk * 11.0, fk * 3.0, 0.5));      // minutes-long brightenings
+                    float bt = noise3(float3(t * 0.05 + fk * 11.0, fk * 3.0, 0.5));
                     float beat = smoothstep(0.30 - 0.15 * act, 0.72, bt);
                     beat *= 0.86 + 0.14 * sin(t * (1.1 + ph) + fk);
                     spots += beat * spotAt(mm, 1.5707963 - ck, lk, sk);
@@ -778,7 +752,6 @@ Shader "SolarCurtains/Aurora"
                 float mottle = 0.35 + 1.3 * noise3(q2 * 0.8 + 71.0);
                 if (_SpotStreaks > 0.001)
                 {
-                    // thin broken arcs inside the patches (a guess: no telescope resolves this yet)
                     float  k0 = noise3(m * 5.0 + 40.0);
                     float3 us = float3(mm.x * 3.6 + k0 * 1.5, colat * 17.0 + k0 * 2.5 + t * 0.02, mm.z * 3.6);
                     float  s1 = 1.0 - abs(noise3(us) * 2.0 - 1.0);
@@ -788,27 +761,22 @@ Shader "SolarCurtains/Aurora"
                 }
                 float glow = (band * 0.085 + spots * 0.34) * gain * mottle * (0.55 + 0.75 * act);
 
-                // airglow of the whole ionosphere, with the dark lane next to the bands
                 float lane = exp(-pow((colat - ring - width * 2.6) / 0.17, 2.0));
-                float air  = 0.0045 * (1.0 - 0.85 * lane);
+                float air  = 0.0045 * _SpotLane * (1.0 - 0.85 * lane);
 
-                // tall, soft ionospheric layer (peak at about a third of the shell)
                 float z  = (h - 0.31) / 0.15;
                 float ch = exp(1.0 - z - exp(-z));
                 float z2 = (h - 0.42) / 0.20;
                 float hi = exp(1.0 - z2 - exp(-z2));
                 float3 low = _ColorLow.rgb * _GainLow, mid = _ColorMid.rgb * max(_GainMid, 1.0) * 2.0, high = _ColorHigh.rgb * _GainHigh;
-                float3 core = lerp(low, mid, saturate(glow * 2.5));   // brightest parts go paler
+                float3 core = lerp(low, mid, saturate(glow * 2.5));
                 float  end  = smoothstep(0.0, 0.06, h) * (1.0 - smoothstep(0.75, 1.0, h));
                 float3 col = (core * (glow * ch) + high * (glow * hi * 0.22) + high * (air * ch)) * end;
                 return float4(col, S * 0.3);
             }
 
-            // ---------------------------------------------------------------- giant planet extras
-            // Outside the main oval (Hubble, Juno): three thin moon footprint arcs (Io, Europa, Ganymede), each a
-            // bright spot dragging a long fading tail, and a patchy diffuse belt between Io's arc and the oval.
-            // Inside it: broken filaments and soft patches over the whole polar cap.
-            // F = distance from the centre line of the oval, positive towards the pole. near = distance to emission.
+            static float swayShift = 0.0;
+
             float3 auroraExtras(float3 sP, float F, float lon, float h, float S, float t, float mood, float pxI, out float near)
             {
                 near = 1e30;
@@ -820,33 +788,60 @@ Shader "SolarCurtains/Aurora"
 
                 if (_OuterArcs > 0.001)
                 {
-                    float gap = _OuterGap * 0.1745329;      // degrees to distance on the r = 10 sphere
+                    float gap = _OuterGap * 0.1745329;
                     float rho = max(length(sP.xz), 1e-3);
                     [loop]
                     for (int k = 0; k < 3; k++)
                     {
                         float pos  = (k == 0) ? 1.0 : (k == 1) ? 0.66 : 0.40;
-                        float gain = (k == 0) ? 1.0 : (k == 1) ? 0.40 : 0.50;
-                        float tail = (k == 0) ? 3.2 : (k == 1) ? 9.0 : 14.0;
-                        float w0 = S * ((k == 0) ? 0.17 : 0.12);
+                        float gain = (k == 0) ? 1.0 : (k == 1) ? 0.38 : 0.50;
+                        float tail = (k == 0) ? 6.5 : (k == 1) ? 26.0 : 20.0;
+                        float w0 = S * ((k == 0) ? 0.17 : 0.11);
                         float w  = max(w0, pxI);
-                        float d  = abs(F + gap * pos);
-                        near = min(near, max(d - w * 2.4, 0.0));
-                        if (d > w * 2.4) continue;
-                        float x   = d / w;
-                        float ang = frac(lon - t * (0.0011 - 0.0003 * k) + 0.37 * k + 0.13);
-                        float hd  = min(ang, 1.0 - ang) * 6.2831853 * rho / (max(w, S * 0.30) * 1.3);
-                        float trail = 0.05 + 0.60 * exp(-ang * tail) + 2.2 * exp(-hd * hd);
-                        // beads in the tail, standing waves behind the footprint
-                        trail *= 0.75 + 0.5 * noise3(float3(ang * 60.0, 3.0 * k, t * 0.05));
-                        e += gain * trail * exp(-x * x * 1.4) * (w0 / w);
+                        float x  = (F + gap * pos) / w;
+                        near = min(near, max((abs(x) - 3.0) * w, 0.0));
+                        if (abs(x) > 3.0) continue;
+                        float at  = (_MoonLon.w > 0.5) ? ((k == 0) ? _MoonLon.x : (k == 1) ? _MoonLon.y : _MoonLon.z)
+                                                       : t * (0.0011 - 0.0003 * k) - 0.37 * k - 0.13;
+                        float ang = frac(lon - at);
+                        float arc = 6.2831853 * rho;
+                        float al  = ((ang > 0.5) ? ang - 1.0 : ang) * arc;
+                        if (ang * tail > 6.0 && al < -14.0 * w) continue;
+                        float beat = 0.85 + 0.30 * noise3(float3(t * 0.45, 9.0 * k, 3.0));
+                        float y0 = al / (w * 1.7);
+                        float spot;
+                        if (k == 2)
+                        {
+                            float ya = (al - 1.5 * w) / (w * 1.0), yb = (al + 1.5 * w) / (w * 1.0);
+                            spot = exp(-ya * ya) + 0.75 * exp(-yb * yb);
+                        }
+                        else spot = exp(-y0 * y0);
+                        if (k == 0)
+                        {
+                            float y1 = (al + 7.0 * w) / (w * 1.3), y2 = (al - 8.0 * w) / (w * 1.6);
+                            spot += 0.28 * exp(-y1 * y1) + 0.45 * exp(-y2 * y2);
+                        }
+                        float shape = 2.6 * spot * beat * exp(-x * x * 1.3);
+                        if (ang < 0.55)
+                        {
+                            float fade  = exp(-ang * tail) * smoothstep(0.0, 1.5 * w, al);
+                            float split = (k == 0) ? 0.95 * smoothstep(0.05, 0.16, ang) : 0.0;
+                            float xa = x - split, xb = x + split;
+                            float line2 = max(exp(-xa * xa * 2.2), exp(-xb * xb * 2.2));
+                            float step2 = 3.1 * w0, n = al / step2;
+                            float side  = (frac(floor(n) * 0.5) < 0.25) ? 1.0 : -1.0;
+                            float bx2   = (frac(n) - 0.5) * step2 / (w0 * 0.80), by2 = x * w / w0 - side * 0.55;
+                            float bead  = exp(-bx2 * bx2 - by2 * by2 * 1.5);
+                            float sharp = saturate(step2 / max(pxI, 1e-6) * 0.4 - 0.6) * (1.0 - 0.75 * smoothstep(0.03, 0.12, ang));
+                            shape += fade * lerp(0.62 * line2, 0.22 * line2 + 1.25 * bead, sharp);
+                        }
+                        e += gain * shape * (w0 / w);
                     }
                     float bx = (F + gap * 0.52) / (gap * 0.36);
                     near = min(near, max(abs(F + gap * 0.52) - gap * 0.72, 0.0));
                     if (abs(bx) < 2.0)
                     {
                         float inj = noise3(sP * (0.20 / S) + float3(t * 0.03, 5.0, 2.0));
-                        // ragged injection patches: torn edges, drawn out along the oval
                         float  i2 = noise3(float3(sP.x * (0.55 / S), F * (1.5 / S) + inj * 3.0, sP.z * (0.55 / S)) + 7.0);
                         float  i3 = noise3(sP * (1.4 / S) + float3(i2 * 2.0, t * 0.06, 13.0));
                         float  blob = inj * 0.50 + i2 * 0.33 + i3 * 0.17;
@@ -857,19 +852,18 @@ Shader "SolarCurtains/Aurora"
 
                 if (_PolarGlow > 0.001)
                 {
+                    F += swayShift;
                     near = min(near, max(S * 0.8 - F, 0.0));
                     float inside = smoothstep(S * 0.8, S * 2.4, F);
                     if (inside > 0.0)
                     {
-                        float3 q  = sP * (0.24 / S) + float3(t * 0.03, 11.0, -t * 0.02);
+                        float3 q  = sP * (0.24 / S) + float3(t * 0.03, 11.0 + _Evolve * _Drift, -t * 0.02);
                         float  n0 = noise3(q), n1 = noise3(q * 1.7 + 19.0);
-                        // stretched along the oval, so the filaments read as inner arcs and bridges
                         float3 u  = float3(sP.x * (0.17 / S) + n0 * 1.3, F * (0.62 / S) + n1 * 1.6 + t * 0.03, sP.z * (0.17 / S) + n1 * 1.3);
                         float  rd = 1.0 - abs(noise3(u) * 2.0 - 1.0);
                         float  fil = lerp(pow(saturate(rd), 5.0), 0.22, saturate(pxI / (S * 0.45) - 0.25));
                         float  on = smoothstep(0.34, 0.66, noise3(sP * (0.13 / S) + float3(2.0, t * 0.05, 31.0)));
-                        float  flare = smoothstep(0.62, 0.85, noise3(float3(t * 0.35, n0 * 3.0, 8.0)));
-                        // second, finer set of broken threads, and gaps torn into both
+                        float  flare = smoothstep(0.62, 0.85, noise3(float3(t * 0.35 + _Evolve * 3.0 * _Drift, n0 * 3.0, 8.0)));
                         float  n2 = noise3(sP * (0.95 / S) + float3(n1 * 2.5, t * 0.05, n0 * 2.5));
                         float  r2 = 1.0 - abs(noise3(u * 2.3 + float3(n2 * 1.2, 5.0, n0)) * 2.0 - 1.0);
                         float  fine = saturate(1.0 - pxI / (S * 0.5));
@@ -880,14 +874,6 @@ Shader "SolarCurtains/Aurora"
                 return vert * e;
             }
 
-            // ---------------------------------------------------------------- natural look (_Look = 1)
-            // Every length is measured in shell heights (S), so arcs, folds and rays keep the same
-            // proportions on Kerbin, Earth or a gas giant.
-            //   - arcs: thin sheets that follow one folded line around the oval, in parallel
-            //   - rays: fine columns along the sheet, bright and sharp at the bottom, fading upwards
-            //   - colour: low colour, a thin fringe under active rays, a faint high colour on top
-            //   - a weak diffuse band fills the oval between the arcs
-            // Returns the colour, and in w how far the nearest sheet is (for the step length).
             float4 auroraNatural(float3 pWorld, float t, float mood, float pxI, out float sheetW)
             {
                 float is = 10.0 / _SphereRadius;
@@ -896,7 +882,7 @@ Shader "SolarCurtains/Aurora"
                 float  r = length(p);
                 float  h = (r - 10.0 - _AltBase * is) / S;
                 sheetW = S * 0.02;
-                if (h <= 0.0 || h >= 1.0) return float4(0, 0, 0, S * 0.05);
+                if (h <= 0.0 || h >= 0.94) return float4(0, 0, 0, S * 0.05);
 
                 if (_SpotMode > 0.5) { sheetW = S * 0.12; return auroraSpots(p, r, h, S, t); }
 
@@ -904,17 +890,31 @@ Shader "SolarCurtains/Aurora"
                 float  hemi = p.y < 0.0 ? 1.0 : 0.0;
                 float  lat  = asin(clamp(abs(p.y) / r, 0.0, 1.0)) * 0.63661977;
                 float  lon  = atan2(p.z, p.x) * 0.15915494 + 0.5;
-                float4 lut  = tex2Dlod(_MeanderTex, float4(lon, (hemi + 0.5) / 6.0, 0, 0));
-                float  F0   = (lat - (_LatCenter + (lut.r - 0.5) * _Wobble)) * 15.70796;
+                float4 lut  = tex2Dlod(_MeanderTex, float4(frac(lon + _Evolve * 0.03 * _Drift), (hemi + 0.5) / 6.0, 0, 0));
+                float  F0   = (lat - (_LatCenter - _NightShift * cos((lon - _BrightLon) * 6.2831853) + (lut.r - 0.5) * _Wobble)) * 15.70796;
                 float  foldAmp = _FoldStrength * 3.3333;
-                float  Fx = F0 + (lut.r - 0.5) * _Wobble * 11.0;   // moon arcs and polar cap follow the oval only loosely
+                float  Fx = F0 + (lut.r - 0.5) * _Wobble * 11.0;
                 float  spiralFade = 1.0;
                 if (_Spiral > 0.01)
                 {
-                    // an open spiral: the line drifts towards the pole once around, and fades out at both ends
                     float sp = frac(lon - t * 0.0006 + 0.2);
-                    F0 -= _Spiral * 0.1745329 * (sp - 0.5);
+                    float wound = lerp(1.0, 0.35 + 1.3 * noise3(float3(_Evolve * 0.35 + t * 0.012, 2.2, 5.5)), _Drift);
+                    F0 -= _Spiral * wound * 0.1745329 * (sp - 0.5);
                     spiralFade = smoothstep(0.0, 0.10, sp) * (1.0 - smoothstep(0.80, 1.0, sp));
+                }
+                float swaySlope = 0.0;
+                swayShift = 0.0;
+                if (_Sway > 0.001)
+                {
+                    float  a   = lon * 6.2831853 + hemi * 1.9 ;
+                    float  n0  = 0.5 + 0.22 * sin(a * 2.0 + t * 0.31 + hemi) + 0.20 * sin(a * 3.0 - t * 0.23 + 1.3);
+                    float  n1  = 0.5 + 0.20 * sin(a * 3.0 - t * 0.37 + 4.0) + 0.20 * sin(a * 7.0 + t * 0.45 + n0 * 2.0);
+                    float  A   = S * _Sway * (0.50 * smoothstep(0.15, 0.75, n0) + 0.18);
+                    float  B   = S * _Sway * 0.32 * smoothstep(0.25, 0.75, n1);
+                    float3 ph  = float3(a * 5.0 - t * 0.9 + n1 * 7.0, a * 11.0 + t * 1.2 + n0 * 9.0, a * 23.0 - t * 2.0 + n1 * 11.0);
+                    swayShift = A * sin(ph.x) + B * sin(ph.y) + B * 0.45 * sin(ph.z);
+                    F0 += swayShift;
+                    swaySlope = (A * 5.0 * cos(ph.x) + B * 11.0 * cos(ph.y) + B * 10.4 * cos(ph.z)) / max(length(sP.xz), 1e-3);
                 }
                 float3 extra = float3(0, 0, 0);
                 float  extraD = 1e30;
@@ -922,50 +922,62 @@ Shader "SolarCurtains/Aurora"
                 float  margin  = S * (1.9 + 1.0 * foldAmp);
                 if (abs(F0) > margin)
                 {
-                    float jump0 = min((abs(F0) - margin) * 0.95, extraD * 0.8) + S * 0.05;
+                    float jump0 = min((abs(F0) - margin) * lerp(0.95, 0.55, saturate(_Sway)), extraD * 0.8) + S * 0.05;
                     if (extraD <= 0.0) { sheetW = max(S * 0.16, pxI); return float4(extra, 0); }
-                    sheetW = -1.0;                                   // -1: safe to jump
+                    sheetW = -1.0;
                     return float4(0, 0, 0, jump0);
                 }
 
-                // folds: wide bends plus smaller curls
-                float  act  = saturate((_Activity - 0.12) * 6.0);
-
-                // Changing conditions. "mood" is the whole oval calming down and waking up over minutes,
-                // "surge" is a bright, disturbed front that travels along the arcs while it is awake.
-                float  surge = smoothstep(0.50, 0.80, noise3(sP * (0.13 / S) + float3(t * 0.16, 1.7, -t * 0.12)));
-                surge *= (0.25 + 0.95 * max(mood, act)) * _Lively;
-                act = saturate(act + 0.40 * mood * _Lively + 0.55 * surge);
-                F0 += S * 0.45 * (mood - 0.4) * _Lively;      // the oval swells towards the equator when active
+                F0 += S * 0.45 * (mood - 0.4) * _Lively;
                 float3 seed = float3(3.1 + hemi * 57.0, 0.0, 7.7);
                 float  k1 = _FoldScale * 0.0625 / S, k2 = _FoldScale * 0.42 / S;
                 float  a1 = S * 1.45 * foldAmp;
-                float  curl = saturate(0.35 / (k2 * max(pxI, 1e-6)) - 0.6);   // curls smaller than a few pixels fade out
-                // some stretches stay calm, others roll up into tight curls and spirals
+                float  curl = saturate(0.35 / (k2 * max(pxI, 1e-6)) - 0.6);
+                float3 p1 = sP * k1 + seed + float3(t * 0.020, t * 0.12 * _Flow, t * 0.013);
+                float4 n1 = noise3d(p1) * 0.62, n1b = noise3d(p1 * 2.0 + 5.3) * 0.38;
+                n1 += float4(n1b.x, n1b.yzw * 2.0);
+
+                float  slipT = t * _Flow * 1.7;
+                float  lonA  = lon * 6.2831853;
+                float  wA = max(floor(62.831853 * max(cos(_LatQuiet * 1.5707963), 0.05) / (S * 3.6) + 0.5), 1.0), wB = floor(wA * 2.3 + 0.5);
+                float2 slS, slC;
+                sincos(float2(wA * lonA + slipT * 1.1 + n1.x * 9.0, wB * lonA - slipT * 1.9 - n1.x * 13.0), slS, slC);
+                float  slip = S * dot(float2(0.3, 0.13), slS) * saturate(_Flow);
+                F0 += S * dot(float2(0.16, 0.06), slC) * saturate(_Flow);
+                float2 slT; sincos(slip / max(length(sP.xz), 1e-3), slT.y, slT.x);
+                float3 sM = rotXZ(sP, slT.x, slT.y);
+                float  Fw    = F0 + (n1.x - 0.5) * a1;
+                float  small = S * 0.88 * foldAmp * curl;
+                float  clear = max(Fw - (S * 2.25 + small), -Fw - (S * 1.65 + small));
+                if (clear > 0.0)
+                {
+                    if (extraD <= 0.0) { sheetW = max(S * 0.16, pxI); return float4(extra, 0); }
+                    sheetW = -1.0;
+                    return float4(0, 0, 0, min(clear * lerp(0.5, 0.35, saturate(_Sway)), extraD * 0.8) + S * 0.05);
+                }
+
+                float  act  = saturate((_Activity - 0.12) * 6.0);
+
+                float  surge = smoothstep(0.50, 0.80, noise3(sP * (0.13 / S) + float3(t * 0.16, 1.7, -t * 0.12)));
+                surge *= (0.25 + 0.95 * max(mood, act)) * _Lively;
+                act = saturate(act + 0.40 * mood * _Lively + 0.55 * surge);
                 float  twist = noise3(sP * (0.30 / S) + float3(t * 0.04, 3.0, 21.0 - t * 0.03));
                 twist = smoothstep(0.38, 0.72, twist);
                 float  a2 = S * lerp(0.06, 0.62 + 0.30 * act, twist) * foldAmp * curl;
-                // swirl: bend the pattern before folding it
                 float3 q = sP * (0.95 / S);
                 float3 swirl = float3(0, 0, 0);
                 if (twist * curl > 0.02) swirl = float3(noise3(q + float3(t * 0.06, 0.0, 5.0)), 0.5, noise3(q + float3(31.0, t * 0.05, 0.0))) - 0.5;
-                float3 sQ = sP + swirl * (S * 0.95 * twist * curl);
-                float3 p1 = sP * k1 + seed + float3(t * 0.020, 0.0, t * 0.013);
-                float4 n1 = noise3d(p1) * 0.62, n1b = noise3d(p1 * 2.0 + 5.3) * 0.38;
-                n1 += float4(n1b.x, n1b.yzw * 2.0);
-                float4 n2 = noise3d(sQ * k2 + seed + float3(t * 0.110, t * 0.05, -t * 0.08));
+                float3 sQ = sM + swirl * (S * 0.95 * twist * curl);
+                float4 n2 = float4(0.5, 0, 0, 0);
+                if (curl > 0.001) n2 = noise3d(sQ * k2 + seed + float3(t * 0.110, t * (0.05 + 0.30 * _Flow), -t * 0.08));
                 float  F  = F0 + (n1.x - 0.5) * a1 + (n2.x - 0.5) * a2;
 
-                // large patches: parts of the oval are quiet, others bright
                 float region = noise3(sP * (0.22 / S) + float3(t * 0.05, 9.0, t * 0.03));
                 float region0 = region;
 
-                // drapery: S-bends along the arc. The phase also leans with latitude, which makes the
-                // bends overhang, so a curtain passes in front of itself instead of being a flat wall.
-                // Whole numbers of bends around the oval, so there is no seam at 180 degrees longitude.
                 float  rhoL = max(length(sP.xz), 1e-3);
                 float  ang  = lon * 6.2831853;
-                float  nA   = max(floor(52.0 / S * max(cos(_LatQuiet * 1.5707963), 0.05) + 0.5), 1.0);   // quiet latitude: the count must not jump while a storm moves the oval
+                float  nA   = max(floor(52.0 / S * max(cos(_LatQuiet * 1.5707963), 0.05) + 0.5), 1.0);
                 float  nB   = max(floor(nA * 0.53 + 0.5), 1.0);
                 float  kd   = nA / rhoL;
                 float  drape = S * lerp(0.05, 0.17 + 0.08 * surge, saturate(twist + 0.35 * region0)) * foldAmp * curl;
@@ -979,14 +991,24 @@ Shader "SolarCurtains/Aurora"
                 float3 north = cross(east, up) * (hemi > 0.5 ? -1.0 : 1.0);
                 if (north.y * (0.5 - hemi) < 0.0) north = -north;
                 float3 g3   = n1.yzw * (k1 * a1) + n2.yzw * (k2 * a2) + (east * kd + n1.yzw * (k1 * 9.0) + n2.yzw * (k2 * 5.0) + north * (2.6 / S)) * (drape * cd);
-                float  grad = clamp(length(float2(dot(g3, east), 1.0 + dot(g3, north))), 0.45, 5.0);
+                float  grad = clamp(length(float2(dot(g3, east) + swaySlope, 1.0 + dot(g3, north))), 0.45, 5.0);
 
                 float bright = lerp(0.35, 1.45, smoothstep(0.25, 0.75, region)) * lerp(1.0, 0.42 + 0.68 * mood, _Lively) * (1.0 + 0.50 * surge) * 0.62 * spiralFade;
 
-                bright *= 1.0 + _BrightSide * cos((lon - 0.18) * 6.2831853);
+                bright *= 1.0 + _BrightSide * cos((lon - _BrightLon) * 6.2831853);
+                if (_Drift > 0.001)
+                {
+                    float  age = _Evolve + t * 0.05;
+                    float  slide = lon * 6.2831853 + _Evolve * 0.55;
+                    float2 dir = float2(cos(slide), sin(slide));
+                    float  big = noise3(float3(dir.x * 2.2 + 7.0, age + hemi * 19.0, dir.y * 2.2));
+                    float  sml = noise3(float3(dir.x * 6.0 + 3.0, age * 2.3 + hemi * 31.0, dir.y * 6.0 + 11.0));
+                    bright *= lerp(1.0, 0.04 + 2.3 * smoothstep(0.34, 0.68, big * 0.68 + sml * 0.32), _Drift);
+                    float  run  = frac(lon + _Evolve * 0.16 + hemi * 0.4);
+                    float  tail = exp(-run * 16.0) * smoothstep(0.0, 0.012, run);
+                    bright *= 1.0 + 2.2 * _Drift * tail * smoothstep(0.30, 0.65, noise3(float3(_Evolve * 0.8, 4.4, hemi * 9.0)));
+                }
 
-                // Red oxygen light lasts almost two minutes, so it cannot follow single rays:
-                // on green skies the top is a smooth haze above the sharp green part.
                 float haze = saturate(_Fringe * 2.0);
 
                 float w0 = S * _Thin * (1.0 + 2.5 * h * h);
@@ -997,11 +1019,10 @@ Shader "SolarCurtains/Aurora"
                 [loop]
                 for (int k = 0; k < 4; k++)
                 {
-                    // every arc has its own strength along the oval, so arcs start, end, merge and split
                     float off = (k == 0) ? 0.0 : (k == 1) ? 0.55 : (k == 2) ? -0.42 : 1.25;
                     float wob = (k == 0) ? 0.35 : 0.9;
                     float far0 = (abs(F - off * S) - wob * 0.5 * S) / grad - S * 0.45;
-                    if (far0 > 0.0) { nearest = min(nearest, far0 + S * 0.1); continue; }   // cannot reach this arc from here
+                    if (far0 > 0.0) { nearest = min(nearest, far0 + S * 0.1); continue; }
                     float nk  = noise3(sP * (0.26 / S) + float3(k * 17.3 + 2.0, t * 0.05, k * 5.1));
                     off += (nk - 0.5) * wob;
                     float d   = abs(F - off * S) / grad;
@@ -1023,15 +1044,14 @@ Shader "SolarCurtains/Aurora"
                 {
                     float fineK = _RayScale * 0.1666667;
                     float c1 = 0.16 * S / fineK, c2 = 0.035 * S / fineK;
-                    float r1 = fbmAA(sP / c1 + float3(t * 0.35, 0.0, -t * 0.22), c1, pxI);
-                    float r2 = fbmAA(sP / c2 + float3(-t * 0.9, t * 0.3, t * 0.7), c2, pxI);
-                    float rb   = noise3(sP / (0.55 * S) + float3(4.0, t * 0.12, t * 0.08));   // ray bundles with quiet gaps
+                    float r1 = fbmAA(sM / c1 + float3(t * 0.35, t * 0.8 * _Flow, -t * 0.22), c1, pxI);
+                    float r2 = fbmAA(sM / c2 + float3(-t * 0.9, t * 0.3, t * 0.7), c2, pxI);
+                    float rb   = noise3(sP / (0.55 * S) + float3(4.0, t * 0.12, t * 0.08));
                     float ray  = smoothstep(0.24, 0.78, r1) * 1.6 + 0.12;
                     ray *= lerp(0.30, 1.55, smoothstep(0.28, 0.70, rb));
                     ray *= lerp(1.0, 0.35 + 1.3 * r2, 0.75);
                     float tall = lerp(0.055, 0.21 + 0.12 * act, smoothstep(0.30, 0.72, r1 * 0.40 + r2 * 0.22 + rb * 0.38));
                     tall *= lerp(0.55, 1.35, twist * 0.5 + 0.5 * region) * lerp(1.0, 0.70, haze);
-                    // single spikes shoot up and sink back, higher and faster during a surge
                     float jump = noise3(sP / (0.20 * S) + float3(t * 0.55, 13.0, -t * 0.40));
                     tall *= lerp(1.0, lerp(0.70, 1.55 + 0.9 * surge, smoothstep(0.32, 0.78, jump)), _Lively);
                     float h0   = 0.075 + 0.05 * (region - 0.5) - 0.02 * act;
@@ -1041,14 +1061,12 @@ Shader "SolarCurtains/Aurora"
                     float top  = smoothstep(h0 + 0.10 + 0.10 * haze, h0 + 0.42 + 0.10 * haze, h) * exp(-max(h - h0 - 0.30, 0.0) / 0.22);
                     float x    = (h - h0 + 0.004) / (0.022 + 0.5 * soft);
                     float edge = exp(-x * x) * saturate(ray - 0.6) * _Fringe;
-                    // ripples of light running up the rays, only while disturbed
                     ray *= 1.0 + 0.30 * surge * sin(h * 26.0 - t * 7.0 + r1 * 9.0);
                     float e = sheet * comp * bright * (0.80 + 0.40 * act);
                     col += e * ray * (low * body * 2.6 + _ColorFringe.rgb * _GainLow * edge * 1.5);
                     col += e * lerp(0.35 + 0.65 * ray, 0.45, haze) * high * top * lerp(0.30, 0.16, haze);
                 }
 
-                // soft veil hanging around the arcs, with only the broad rays in it
                 if (veil > 0.01)
                 {
                     float vr = noise3(sP / (0.24 * S) + float3(t * 0.2, 7.0, 0.0));
@@ -1058,14 +1076,146 @@ Shader "SolarCurtains/Aurora"
                     col += min(veil, 1.5) * bright * high * vt * lerp(_Diffuse * (0.5 + 1.2 * vr) * 0.45, 0.034, haze);
                 }
 
-                // diffuse glow between and around the arcs
                 float dx = (F - 0.3 * S) / (S * 0.95);
                 float glow = exp(-dx * dx) * _Diffuse * (0.4 + 0.6 * bright) * spiralFade;
                 col += glow * (low * smoothstep(0.03, 0.12, h) * exp(-max(h - 0.10, 0.0) / 0.10)
                              + high * 0.16 * smoothstep(0.15, 0.55, h) * exp(-max(h - 0.45, 0.0) / 0.20));
                 col *= 1.0 - smoothstep(0.60, 1.0, h);
-                col *= smoothstep(0.0, 0.05, lat);   // the two hemispheres have separate curtains, hide the seam at the equator
+                col *= smoothstep(0.0, 0.05, lat);
                 return float4(col + extra, max(min(nearest - w * 2.6, extraD + S * 0.10), 0.0));
+            }
+
+            float4 auroraGlobal(float3 p, float r, float h, float S, float t, float mood, float pxI, out float sheetW)
+            {
+                float3 sP = p * (10.0 / r);
+                float  big   = noise3(sP * 0.23 + float3(t * 0.010, 51.0, -t * 0.007)) * 0.60 + noise3(sP.zxy * 0.61 + float3(8.0, -t * 0.014, t * 0.011)) * 0.40;
+                float  arg   = _GlobalStorm * 1.65 - big - 0.35 * (1.0 - abs(sP.y) * 0.1);
+                float  cover = smoothstep(0.0, 0.42, arg);
+                if (cover <= 0.01) { sheetW = -1.0; return float4(0, 0, 0, min(max(-arg, 0.0) * 1.0, S * 2.0) + S * 0.08); }
+
+                float  foldAmp = clamp(_FoldStrength * 3.3333, 0.0, 0.7);
+                float  k1 = _FoldScale * 0.0625 / S, k2 = _FoldScale * 0.42 / S;
+                float  curl = saturate(0.35 / (k2 * max(pxI, 1e-6)) - 0.6);
+                float4 n0 = noise3d(sP * 0.27 + float3(t * 0.004, 77.0, t * 0.006));
+                float4 n1 = noise3d(sP * k1 + float3(23.1 + t * 0.020, 0.0, 7.7 + t * 0.013));
+                float4 n2 = float4(0.5, 0, 0, 0), n3 = float4(0.5, 0, 0, 0);
+                float  act   = saturate((_Activity - 0.12) * 6.0);
+                float  surge = smoothstep(0.50, 0.80, noise3(sP * (0.13 / S) + float3(t * 0.16, 91.7, -t * 0.12))) * (0.25 + 0.95 * max(mood, act)) * _Lively;
+                act = saturate(act + 0.40 * mood * _Lively + 0.55 * surge);
+                float  region = noise3(sP * (0.22 / S) + float3(t * 0.05, 39.0, t * 0.03));
+                float  twist  = smoothstep(0.35, 0.72, region * 0.5 + n1.x * 0.5);
+                if (curl > 0.001 && _GlobalRibbons > 0.01)
+                {
+                    n2 = noise3d(sP * k2 + float3(5.3 + t * 0.110, 60.0 + t * 0.05, -t * 0.08));
+                    n3 = noise3d(sP * (k2 * 2.7) + float3(t * 0.21, 44.0, t * 0.17));
+                }
+                float  a0 = 6.5, a1 = S * 1.45 * foldAmp;
+                float  a2 = S * lerp(0.15, 0.62 + 0.30 * act, twist) * foldAmp * curl;
+                float  a3 = S * lerp(0.08, 0.26 + 0.10 * surge, twist) * foldAmp * curl;
+                float  f  = sP.y + n0.x * a0 + n1.x * a1 + n2.x * a2 + n3.x * a3;
+                float3 up = sP * 0.1;
+                float3 g3 = float3(0, 1, 0) + n0.yzw * (0.27 * a0) + n1.yzw * (k1 * a1) + n2.yzw * (k2 * a2) + n3.yzw * (k2 * 2.7 * a3);
+                g3 -= up * dot(g3, up);
+                float  grad = clamp(length(g3), 0.45, 5.0);
+
+                float  gate = lerp(0.76, 0.20, _GlobalRibbons);
+                gate = smoothstep(gate, gate + 0.16, noise3(sP.yzx * 0.28 + float3(t * 0.009, 17.0, -t * 0.006)) * 0.72 + n1.x * 0.28);
+                float  P = S * 2.9;
+                float  F = (frac(f / P) - 0.5) * P;
+
+                float  haze = saturate(_Fringe * 2.0);
+                float  bright = lerp(0.35, 1.45, smoothstep(0.25, 0.75, region)) * lerp(1.0, 0.42 + 0.68 * mood, _Lively) * (1.0 + 0.50 * surge) * 0.62 * cover;
+                float  w0 = S * _Thin * (1.0 + 2.5 * h * h);
+                float  w  = max(w0, pxI);
+                float  comp = w0 / w;
+                sheetW = _GlobalRibbons > 0.01 ? w : max(w, S * 0.12);
+                float  nearest = _GlobalRibbons > 0.01 ? (P * 0.5 - abs(F)) / grad + S * 0.2 : S * 0.30, sheet = 0.0, veil = 0.0;
+                [loop]
+                for (int k = 0; k < 3 && _GlobalRibbons > 0.01; k++)
+                {
+                    float off  = (k == 0) ? 0.0 : (k == 1) ? 0.50 : -0.46;
+                    float wob  = (k == 0) ? 0.35 : 0.7;
+                    float far0 = (abs(F - off * S) - wob * 0.5 * S) / grad - S * 0.45;
+                    if (far0 > 0.0) { nearest = min(nearest, far0 + S * 0.1); continue; }
+                    float nk  = noise3(sP * (0.26 / S) + float3(k * 17.3 + 62.0, t * 0.05, k * 5.1));
+                    off += (nk - 0.5) * wob;
+                    float d   = abs(F - off * S) / grad;
+                    float cut = (k == 0) ? 0.22 : (0.46 - 0.12 * act);
+                    float on  = smoothstep(cut, cut + 0.22, nk) * (k == 0 ? 1.0 : 0.6) * gate;
+                    if (on <= 0.001) { nearest = min(nearest, max(d, S * 0.10)); continue; }
+                    nearest = min(nearest, d);
+                    float v = d / (S * (0.34 + 0.12 * surge));
+                    veil += on * exp(-v * v) * 1.5;
+                    if (d > w * 2.6) continue;
+                    float x = d / w;
+                    sheet += on * exp(-x * x * 1.6);
+                }
+
+                float3 col = float3(0, 0, 0);
+                float3 low = _ColorLow.rgb * _GainLow, high = _ColorHigh.rgb * _GainHigh;
+                if (sheet > 0.002)
+                {
+                    float fineK = _RayScale * 0.1666667;
+                    float c1 = 0.16 * S / fineK, c2 = 0.035 * S / fineK;
+                    float r1 = fbmAA(sP / c1 + float3(t * 0.35, 0.0, -t * 0.22), c1, pxI);
+                    float r2 = fbmAA(sP / c2 + float3(-t * 0.9, t * 0.3, t * 0.7), c2, pxI);
+                    float rb = noise3(sP / (0.55 * S) + float3(4.0, t * 0.12, t * 0.08));
+                    float ray = (smoothstep(0.24, 0.78, r1) * 1.6 + 0.12) * lerp(0.30, 1.55, smoothstep(0.28, 0.70, rb));
+                    ray *= lerp(1.0, 0.35 + 1.3 * r2, 0.75);
+                    float tall = lerp(0.055, 0.21 + 0.12 * act, smoothstep(0.30, 0.72, r1 * 0.40 + r2 * 0.22 + rb * 0.38));
+                    tall *= lerp(0.55, 1.35, twist * 0.5 + 0.5 * region) * lerp(1.0, 0.70, haze) * (1.0 + 0.35 * surge * _Lively);
+                    float h0   = 0.075 + 0.05 * (region - 0.5) - 0.02 * act;
+                    float soft = max(0.018, pxI / S);
+                    float body = smoothstep(h0 - soft, h0 + soft, h) * exp(-max(h - h0, 0.0) / tall);
+                    float top  = smoothstep(h0 + 0.10 + 0.10 * haze, h0 + 0.42 + 0.10 * haze, h) * exp(-max(h - h0 - 0.30, 0.0) / 0.22);
+                    float xe   = (h - h0 + 0.004) / (0.022 + 0.5 * soft);
+                    float edge = exp(-xe * xe) * saturate(ray - 0.6) * _Fringe;
+                    ray *= 1.0 + 0.30 * surge * sin(h * 26.0 - t * 7.0 + r1 * 9.0);
+                    float e = sheet * comp * bright * (0.80 + 0.40 * act) * 0.55;
+                    col += e * ray * (low * body * 2.6 + _ColorFringe.rgb * _GainLow * edge * 1.5);
+                    col += e * lerp(0.35 + 0.65 * ray, 0.45, haze) * high * top * lerp(0.30, 0.16, haze);
+                }
+                if (veil > 0.01)
+                {
+                    float vr = noise3(sP / (0.24 * S) + float3(t * 0.2, 7.0, 0.0));
+                    float vb = smoothstep(0.05, 0.13, h) * exp(-max(h - 0.11, 0.0) / lerp(0.08, 0.26, vr));
+                    float vt = smoothstep(0.18, 0.50, h) * exp(-max(h - 0.42, 0.0) / 0.18);
+                    col += min(veil, 1.5) * bright * _Diffuse * (0.5 + 1.2 * vr) * (low * vb * 0.75);
+                    col += min(veil, 1.5) * bright * high * vt * lerp(_Diffuse * (0.5 + 1.2 * vr) * 0.45, 0.034, haze);
+                }
+                float4 e0 = noise3d(sP * 0.34 + float3(t * 0.006, 61.0, -t * 0.005));
+                float3 q0 = sP + cross(up, e0.yzw) * 2.5;
+                float4 e1 = noise3d(q0.zxy * 0.72 + float3(19.0, t * 0.011, t * 0.009));
+                float3 q1 = q0 + cross(up, e1.zwy) * 0.95;
+                float  wa = noise3(q1 * 0.62 + float3(t * 0.012, 83.0, 5.0));
+                float  wb = noise3(q1.yzx * 1.9 + float3(-t * 0.02, 29.0, t * 0.016));
+                float  wc = 1.0 - abs(2.0 * noise3(q1 * 1.15 + float3(7.0, t * 0.014, 41.0)) - 1.0);
+                float  body2 = smoothstep(0.30, 0.78, wa * 0.68 + wb * 0.32);
+                float  pulse = 1.0 + 0.18 * _Lively * sin(t * 0.8 + wa * 19.0);
+                float  glow  = 0.048 * (0.20 + 0.95 * body2 + 0.45 * body2 * smoothstep(0.72, 0.98, wc)) * pulse * cover * (0.75 + 0.4 * mood);
+                float  rust  = smoothstep(0.55, 0.80, e1.x) * (1.0 - body2);
+                col += glow * low * smoothstep(0.02, 0.12, h) * exp(-max(h - 0.12, 0.0) / (0.07 + 0.09 * wb));
+                col += (glow * 0.30 + 0.006 * rust * cover) * high * smoothstep(0.12, 0.45, h) * exp(-max(h - 0.38, 0.0) / 0.18);
+                col *= 1.0 - smoothstep(0.60, 1.0, h);
+                return float4(col, max(nearest - w * 2.6, 0.0));
+            }
+
+            float4 auroraSky(float3 pWorld, float t, float mood, float pxI, out float sheetW)
+            {
+                if (_GlobalStorm <= 0.001 || _SpotMode > 0.5) return auroraNatural(pWorld, t, mood, pxI, sheetW);
+                float  is = 10.0 / _SphereRadius;
+                float3 p = mul((float3x3)_AuroraWorldToLocal, pWorld) * is;
+                float  S = max(_AltTop - _AltBase, 1e-5) * is;
+                float  r = length(p);
+                float  h = (r - 10.0 - _AltBase * is) / S;
+                sheetW = S * 0.02;
+                if (h <= 0.0 || h >= 0.94) return float4(0, 0, 0, S * 0.05);
+                float  wG;
+                float4 g = auroraGlobal(p, r, h, S, t, mood, pxI, wG);
+                float  wO;
+                float4 o = auroraNatural(pWorld, t, mood, pxI, wO);
+                sheetW = (wO < 0.0) ? wG : (wG < 0.0) ? wO : min(wO, wG);
+                return float4(o.xyz + g.xyz * _GlobalBright, min(o.w, g.w));
             }
 
             struct FragOut
@@ -1089,10 +1239,17 @@ Shader "SolarCurtains/Aurora"
                 return outNF(near, far, chord, depthKm, tMean, 0.0);
             }
 
+            float3 _FlatAxis;
+            float4 _FlatSqueeze;
+            float3 squeeze(float3 v)
+            {
+                return v * (1.0 + _FlatSqueeze.x) + _FlatAxis * (dot(v, _FlatAxis) * (_FlatSqueeze.y - _FlatSqueeze.x));
+            }
+
             FragOut frag (v2f i)
             {
                 float3 ro = _WorldSpaceCameraPos - _PlanetCenter.xyz;
-                float3 rd = normalize(i.worldPos - ro);
+                float3 rd = normalize(i.viewRay);
 
                 if (abs(_RayJitter.x) + abs(_RayJitter.y) > 1e-12)
                 {
@@ -1100,6 +1257,12 @@ Shader "SolarCurtains/Aurora"
                     float  k = max(dot(rd, fwd), 1e-4);
                     rd = normalize(rd / k + right * _RayJitter.x + up * (_RayJitter.y * -_ProjectionParams.x));
                 }
+
+                float3 roWorld = ro, rdWorld = rd;
+                ro = squeeze(ro);
+                rd = squeeze(rd);
+                float tScale = length(rd);
+                rd /= tScale;
 
                 if (_DebugMode > 0.5 && _DebugMode < 1.5)
                     return outNF(float3(2.0, 0.0, 0.0), float3(0, 0, 0), 1.0, 0.0, 0.0);
@@ -1117,8 +1280,7 @@ Shader "SolarCurtains/Aurora"
                 {
                     float rIn = _SphereRadius + _AltBase;
                     float b = dot(ro, rd);
-                    float c = dot(ro, ro) - rIn * rIn;
-                    float disc = b * b - c;
+                    float disc = sphereDisc(ro, rd, b, rIn);
                     if (disc > 0)
                     {
                         float sd = sqrt(disc);
@@ -1134,8 +1296,7 @@ Shader "SolarCurtains/Aurora"
                 float tPlanet = -1.0;
                 {
                     float b = dot(ro, rd);
-                    float c = dot(ro, ro) - _SphereRadius * _SphereRadius;
-                    float disc = b * b - c;
+                    float disc = sphereDisc(ro, rd, b, _SphereRadius);
                     if (disc > 0)
                     {
                         float tPlanetNear = -b - sqrt(disc);
@@ -1153,15 +1314,15 @@ Shader "SolarCurtains/Aurora"
                 bool modelDepthOn = _OccluderDepthParams.z > 0.5;
                 if (!modelDepthOn && _Occluder.w > 0.0)
                 {
-                    float3 roO = ro - _Occluder.xyz;
-                    float  bO  = dot(roO, rd);
+                    float3 roO = roWorld - _Occluder.xyz;
+                    float  bO  = dot(roO, rdWorld);
                     float  cO  = dot(roO, roO) - _Occluder.w * _Occluder.w;
                     if (cO > 0.0)
                     {
                         float dO = bO * bO - cO;
                         if (dO > 0.0)
                         {
-                            float tO = -bO - sqrt(dO);
+                            float tO = (-bO - sqrt(dO)) * tScale;
                             if (tO > 0.0 && tO < tEnd)
                             {
                                 tEnd = tO; sphereCut = true;
@@ -1175,7 +1336,7 @@ Shader "SolarCurtains/Aurora"
                     float iM = tex2Dlod(_OccluderDepth, float4(i.pos.xy * _OccluderDepthParams.xy, 0.0, 0.0)).r;
                     if (iM > 0.0)
                     {
-                        float tM = (1.0 / iM) / max(dot(rd, -UNITY_MATRIX_V[2].xyz), 0.05);
+                        float tM = (1.0 / iM) / max(dot(rdWorld, -UNITY_MATRIX_V[2].xyz), 0.05) * tScale;
                         if (tM > 0.0 && tM < tEnd)
                         {
                             tEnd = tM; modelCut = true;
@@ -1192,8 +1353,8 @@ Shader "SolarCurtains/Aurora"
                     float rawDepth = SAMPLE_DEPTH_TEXTURE_PROJ(_CameraDepthTexture, UNITY_PROJ_COORD(i.screenPos));
                     float sceneZ   = LinearEyeDepth(rawDepth);
                     float3 camFwd  = -UNITY_MATRIX_V[2].xyz;
-                    tScene  = sceneZ / max(dot(rd, camFwd), 0.05);
-                    nearHit = rawDepth > 0.0 && rawDepth < 1.0 && sceneZ < _SphereRadius * 0.05;   // empty sky is not an object
+                    tScene  = sceneZ / max(dot(rdWorld, camFwd), 0.05) * tScale;
+                    nearHit = rawDepth > 0.0 && rawDepth < 1.0 && sceneZ < _SphereRadius * 0.05;
                     if (nearHit && tScene < tEnd)
                     {
                         tEnd = tScene;
@@ -1217,7 +1378,7 @@ Shader "SolarCurtains/Aurora"
                     float3 c = float3(0, 0, 0);
                     if (_UseSceneDepth > 0.5)
                     {
-                        float z = tScene * max(dot(rd, -UNITY_MATRIX_V[2].xyz), 0.05);
+                        float z = tScene / tScale * max(dot(rdWorld, -UNITY_MATRIX_V[2].xyz), 0.05);
                         float l = log10(max(z, 1.0));
                         if      (z >= _ProjectionParams.z * 0.98) c = float3(1, 1, 1);
                         else if (l >= 6.0) c = float3(1, 0, 0);
@@ -1374,16 +1535,15 @@ Shader "SolarCurtains/Aurora"
                     if (_Look > 0.5)
                     {
                         float  wS;
-                        // never thinner than the march can resolve: from far away thin sheets turn into grain otherwise
                         float  pxN = max(tc, 1.0) * max(_PixelAngle, 0.0024) * internalScale;
-                        float4 an  = auroraNatural(ro + rd * tc, time, moodN, pxN, wS);
+                        float4 an  = auroraSky(ro + rd * tc, time, moodN, pxN, wS);
                         an.xyz *= _StormGlow;
-                        // small steps inside a sheet, long ones towards the next
-                        float  fine = max(max(wS * 0.75 / internalScale, tc * 0.0017), dtMin * 0.25);
-                        float  dtn  = clamp(an.w * 0.40 / internalScale, fine, max(shell * 0.16, fine));
-                        // looking down, don't step over the thin bright lower edge
-                        dtn = min(dtn, shell * 0.045 / max(abs(dot(rd, normalize(ro + rd * tc))), 0.02));
-                        dtn *= 0.75 + 0.5 * frac(jitter + s * 0.618);   // breaks up banding, the history buffer averages it out
+                        float  fine = max(max(wS / internalScale, tc * 0.0024), dtMin * 0.25);
+                        float  dtn  = clamp(an.w * 0.50 / internalScale, fine, max(shell * 0.16, fine));
+                        float  rN  = length(ro + rd * tc);
+                        float  dh  = min(0.045 + 0.45 * max((rN - _SphereRadius - _AltBase) / shell - 0.18, 0.0), 0.13);
+                        dtn = min(dtn, shell * dh / max(abs(dot(rd, ro + rd * tc)) / rN, 0.02));
+                        dtn *= 0.75 + 0.5 * frac(jitter + s * 0.618);
                         if (wS < 0.0) dtn = an.w / internalScale;
                         float  lum  = max(an.x, max(an.y, an.z));
                         if (lum > 0.0005)
@@ -1419,7 +1579,6 @@ Shader "SolarCurtains/Aurora"
                     float3 fld  = auroraField(p, time, detail, pxI, stepI);
                     if (fld.x > 0.001)
                     {
-
                         float dayAtten = 1.0;
                         if (_SunCount > 0.0 && _DaylightFade > 0.001)
                         {
@@ -1447,7 +1606,6 @@ Shader "SolarCurtains/Aurora"
                     }
                     else if (fld.z > 0.0)
                     {
-
                         float room = farSeg ? 1e30 : (segEnd - tc);
                         float skip = min(fld.z, room);
                         if (skip > dtc) tc += skip - dtc + offset * dtc;
@@ -1458,7 +1616,7 @@ Shader "SolarCurtains/Aurora"
                 float dMean   = (alpha > 1e-6) ? dSum / alpha : 0.0;
                 float tMean   = (alpha > 1e-6) ? tRef + dMean : 0.0;
                 float tSpread = (alpha > 1e-6) ? sqrt(max(d2Sum / alpha - dMean * dMean, 0.0)) : 0.0;
-                return outNF(colorNear * _Brightness, colorFar * _Brightness, slabChord, depthKm, tMean, tSpread);
+                return outNF(colorNear * _Brightness, colorFar * _Brightness, slabChord, depthKm, tMean / tScale, tSpread / tScale);
             }
         ENDCG
 

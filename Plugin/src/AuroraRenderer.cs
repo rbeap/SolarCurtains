@@ -8,7 +8,6 @@ using UnityEngine.Rendering;
 
 public class AuroraRenderer : MonoBehaviour
 {
-
     public const int EvAfterForwardAlpha = 0, EvAfterImageEffects = 1, EvBeforeImageEffects = 2,
                      EvBeforeForwardAlpha = 3, EvAfterEverything = 4, EvAfterForwardOpaque = 5;
     public static readonly string[] EventNames = { "AfterForwardAlpha", "AfterImageEffects", "BeforeImageEffects", "BeforeForwardAlpha", "AfterEverything", "AfterForwardOpaque" };
@@ -54,6 +53,8 @@ public class AuroraRenderer : MonoBehaviour
     public float temporalWeight = 0.9f;
     public float temporalUpscale = 2f;
     public float temporalClamp = 2f;
+    const float  HistorySeconds = 0.16f;
+    float        lastAnimTime, frameWeight = 0.9f;
     public float temporalParallax = 3f;
 
     public float cloudGrazeBoost = 1f;
@@ -155,10 +156,14 @@ public class AuroraRenderer : MonoBehaviour
 
     static int Clamp(int code) => code >= 0 && code < EventNames.Length ? code : EvAfterForwardAlpha;
 
+    readonly RVA.AuroraRings rings = new RVA.AuroraRings();
+    readonly RVA.AuroraBlockers blockers = new RVA.AuroraBlockers();
+
     bool OcclusionActive => cloudOcclusion && eveVolumetrics;
     bool eveVolumetrics;
 
-    bool Cloud2DWanted => cloudOcclusion && !string.IsNullOrEmpty(cloudBody) && RVA.AuroraCloud2D.Available;
+    bool clearOfClouds;
+    bool Cloud2DWanted => cloudOcclusion && !clearOfClouds && !string.IsNullOrEmpty(cloudBody) && RVA.AuroraCloud2D.Available;
     RenderTexture cloud2DBlack, cloud2DWhite;
     CommandBuffer cbCloud2DScaled; Camera cloud2DScaledCam; bool cloud2DScaledAttached;
     int  cloud2DClearedFrame = -1;
@@ -169,7 +174,7 @@ public class AuroraRenderer : MonoBehaviour
 
     bool EnsureCloud2D(Camera cam)
     {
-        int w = Mathf.Max(8, cam.pixelWidth / 2), h = Mathf.Max(8, cam.pixelHeight / 2);
+        int w = Mathf.Max(8, cam.pixelWidth / 4), h = Mathf.Max(8, cam.pixelHeight / 4);
         if (cloud2DBlack != null && cloud2DBlack.width == w && cloud2DBlack.height == h) return true;
         Drop(ref cloud2DBlack); Drop(ref cloud2DWhite);
         cloud2DBlack = MakeRT("RVA_cloud2D_black", w, h, 0, RenderTextureFormat.ARGBHalf, FilterMode.Bilinear);
@@ -178,17 +183,20 @@ public class AuroraRenderer : MonoBehaviour
         return cloud2DBlack != null && cloud2DWhite != null;
     }
 
+    static bool Shown(RVA.AuroraCloud2D.Layer l) =>
+        l.renderer != null && l.material != null && l.renderer.enabled && l.renderer.gameObject.activeInHierarchy;
+
     static int RecordCloud2D(CommandBuffer cb, RenderTexture black, RenderTexture white, List<RVA.AuroraCloud2D.Layer> layers, bool scaled, bool clear)
     {
         int n = 0;
         cb.SetRenderTarget(black);
         if (clear) cb.ClearRenderTarget(false, true, Color.black);
         foreach (var l in layers)
-            if (l.scaled == scaled && l.renderer != null && l.material != null) { cb.DrawRenderer(l.renderer, l.material, 0, 0); n++; }
+            if (l.scaled == scaled && Shown(l)) { cb.DrawRenderer(l.renderer, l.material, 0, 0); n++; }
         cb.SetRenderTarget(white);
         if (clear) cb.ClearRenderTarget(false, true, Color.white);
         foreach (var l in layers)
-            if (l.scaled == scaled && l.renderer != null && l.material != null) cb.DrawRenderer(l.renderer, l.material, 0, 0);
+            if (l.scaled == scaled && Shown(l)) cb.DrawRenderer(l.renderer, l.material, 0, 0);
         return n;
     }
 
@@ -238,7 +246,6 @@ public class AuroraRenderer : MonoBehaviour
             if (comp != null) { known = true; any = Flag(comp); }
             else
             {
-
                 foreach (var c in Camera.allCameras)
                 {
                     if (c == null) continue;
@@ -264,6 +271,7 @@ public class AuroraRenderer : MonoBehaviour
     {
         why = "";
         if (!OcclusionActive) return false;
+        if (clearOfClouds) { why = "camera above the clouds"; return false; }
         if (volumetricsCeilingM > 0f && cameraAltitudeM >= volumetricsCeilingM)
         {
             why = $"camera {cameraAltitudeM / 1000f:F0} km up, above the volumetrics fade-out at {volumetricsCeilingM / 1000f:F0} km";
@@ -408,10 +416,16 @@ public class AuroraRenderer : MonoBehaviour
         t.Release(); Destroy(t); t = null;
     }
 
+    void BufferSize(out int w, out int h)
+    {
+        float scale = RVA.AuroraQuality.Scale(renderScale, farCam.pixelHeight);
+        w = Mathf.Max(8, Mathf.RoundToInt(farCam.pixelWidth  * scale));
+        h = Mathf.Max(8, Mathf.RoundToInt(farCam.pixelHeight * scale));
+    }
+
     bool CreateRenderTextures()
     {
-        int w = Mathf.Max(8, Mathf.RoundToInt(farCam.pixelWidth  * renderScale));
-        int h = Mathf.Max(8, Mathf.RoundToInt(farCam.pixelHeight * renderScale));
+        BufferSize(out int w, out int h);
         Drop(ref rt); Drop(ref rtFar); Drop(ref rtAux);
 
         rt = MakeRT("RVA_RT", w, h, 16, RenderTextureFormat.ARGBHalf, FilterMode.Bilinear);
@@ -444,7 +458,6 @@ public class AuroraRenderer : MonoBehaviour
         DropHistory();
         for (int k = 0; k < 2; k++)
         {
-
             histNear[k] = MakeRT("RVA_hist_near" + k, w, h, 16, RenderTextureFormat.ARGBHalf, FilterMode.Bilinear);
             histFar[k]  = MakeRT("RVA_hist_far"  + k, w, h, 0,  RenderTextureFormat.ARGBHalf, FilterMode.Bilinear);
             if (histNear[k] == null || histFar[k] == null) { DropHistory(); return false; }
@@ -455,6 +468,16 @@ public class AuroraRenderer : MonoBehaviour
     }
 
     bool TemporalActive => temporal && !directMode && histNear[0] != null && histNear[1] != null;
+
+    void LookForBlockers(Camera cam, Vector3 centre, bool sphereGround, bool groundMesh)
+    {
+        float shell = auroraMaterial.GetFloat("_SphereRadius") + auroraMaterial.GetFloat("_AltTop");
+        Vector3 eye = cam.transform.position;
+        if (modelName != null) { blockers.LookInMenu(axisTransform, eye, shell); return; }
+        bool scaled = planetBody == null;
+        CelestialBody own = planetBody != null ? planetBody : axisBody;
+        blockers.Look(own, groundMesh ? occluderBody : null, eye, centre, shell, scaled, scaled || !sphereGround);
+    }
 
     bool EnsureOccluderDepth(Camera cam)
     {
@@ -511,6 +534,7 @@ public class AuroraRenderer : MonoBehaviour
 
         if (cam != farCam)
         {
+            rings.OnOtherCamera(cam, blitMaterial, sphereMesh, renderingEnabled && !directMode && distanceFade > 0f);
             if (cam == cloud2DScaledCam && renderingEnabled && !directMode && cbCloud2DScaled != null && cloud2DBlack != null)
             {
                 cbCloud2DScaled.Clear();
@@ -549,8 +573,6 @@ public class AuroraRenderer : MonoBehaviour
             return;
         }
 
-        preCullWatch.Restart();
-
         if (syncFrom != null)
         {
             auroraMaterial.CopyPropertiesFromMaterial(syncFrom);
@@ -565,12 +587,35 @@ public class AuroraRenderer : MonoBehaviour
             auroraMaterial.SetFloat("_UseSceneDepth", sceneDepthOcclusion ? 1f : 0f);
         }
 
+        bool wasGone = distanceFade <= 0f;
+        distanceFade = DistanceFade(cam);
+        if (distanceFade <= 0f)
+        {
+            if (cbRender != null) { cbRender.Clear(); cbBlit.Clear(); }
+            if (!wasGone) InvalidateTemporalHistory();
+            return;
+        }
+
+        preCullWatch.Restart();
+
         Vector3 centre = planetBody != null ? (Vector3)planetBody.position
                        : transform.parent != null ? transform.parent.position : Vector3.zero;
         if (planetBody != null || transform.parent != null)
             auroraMaterial.SetVector("_PlanetCenter", new Vector4(centre.x, centre.y, centre.z, 0f));
+        float planetR = auroraMaterial.GetFloat("_SphereRadius");
+        float cloudsTo = Mathf.Max(auroraMaterial.GetFloat("_CloudTopAlt"), 1e-3f * planetR) * (clearOfClouds ? 1.8f : 2f);
+        clearOfClouds = modelName == null && (cam.transform.position - centre).magnitude > planetR + cloudsTo;
         Transform frame = axisTransform != null ? axisTransform : planetBody != null ? planetBody.transform : transform.parent;
-        auroraMaterial.SetMatrix("_AuroraWorldToLocal", Matrix4x4.Rotate(RVA.AuroraCoordinates.WorldToAurora(frame, axisBody)));
+        Quaternion toAurora = modelName != null ? RVA.AuroraCoordinates.ModelToAurora(frame, modelName) : RVA.AuroraCoordinates.WorldToAurora(frame, axisBody);
+        auroraMaterial.SetMatrix("_AuroraWorldToLocal", Matrix4x4.Rotate(toAurora));
+        RVA.AuroraCoordinates.FollowMidnight(auroraMaterial, toAurora, modelName ?? (axisBody != null ? axisBody.bodyName : null),
+                                             modelName != null ? modelSun : RVA.AuroraCoordinates.ToStar(axisBody));
+
+        {
+            CelestialBody shaped = modelName != null ? FlightGlobals.GetBodyByName(modelName) : axisBody != null ? axisBody : planetBody;
+            Transform shown = modelName == null && shaped != null && shaped.scaledBody != null ? shaped.scaledBody.transform : frame;
+            RVA.AuroraShape.Apply(auroraMaterial, shaped, shown != null ? shown.up : Vector3.up);
+        }
 
         bool ownModel = planetModelOn && occluder == null && occluderBody == null;
         Vector3 occPos = occluderBody != null ? (Vector3)occluderBody.position : occluder != null ? occluder.position : ownModel ? centre : Vector3.zero;
@@ -601,7 +646,16 @@ public class AuroraRenderer : MonoBehaviour
             if (Time.frameCount - lastRenderFrame != 1) { histValid = false; curVPValid = false; }
             prevVP = curVP; prevVPValid = curVPValid; curVPValid = false;
             histIndex = 1 - histIndex;
+            RVA.AuroraQuality.Drawn();
             temporalFrame++;
+
+            float anim = auroraMaterial.GetFloat("_AnimTime");
+            float moved = Mathf.Abs(anim - lastAnimTime);
+            lastAnimTime = anim;
+            Quaternion turn = auroraMaterial.GetMatrix("_AuroraWorldToLocal").rotation;
+            moved += Quaternion.Angle(turn, lastTurn) * 2f;
+            lastTurn = turn;
+            frameWeight = Mathf.Max(0.3f, Mathf.Exp(-Time.unscaledDeltaTime / (RVA.AuroraQuality.Inside ? 0.08f : HistorySeconds) - moved * 4f));
             lastRenderFrame = Time.frameCount;
         }
         bool useTemporal = TemporalActive;
@@ -638,15 +692,26 @@ public class AuroraRenderer : MonoBehaviour
         else Cloud2DLayers = 0;
         blitMaterial.SetFloat("_Cloud2DOn", cloud2D ? 1f : 0f);
 
-        bool modelDepth = occluderMeshOn && occluderMesh != null && (((occluder != null || occluderBody != null) && occluderRadius > 0f) || ownModel) && EnsureOccluderDepth(cam);
+        bool ground     = (occluder != null || occluderBody != null) && occluderRadius > 0f;
+        bool groundMesh = occluderMeshOn && occluderMesh != null && (ground || ownModel);
+        LookForBlockers(cam, centre, ground && !groundMesh, groundMesh);
+
+        rings.Look(modelName != null ? axisTransform : axisBody != null && axisBody.scaledBody != null ? axisBody.scaledBody.transform : null);
+        rings.Use(blitMaterial, rings.Prepare(cbRender, cam, centre, blitMaterial, sphereMesh, blockers.Drawn, Rank(CompositeEventCode()) <= Rank(EvBeforeForwardAlpha)));
+
+        bool modelDepth = (groundMesh || blockers.Count > 0) && EnsureOccluderDepth(cam);
         if (modelDepth)
         {
             cbRender.SetRenderTarget(occluderDepth);
             cbRender.ClearRenderTarget(false, true, Color.clear);
 
-            blitMaterial.SetTexture("_OccluderHeightMap", occluderHeightMap);
-            blitMaterial.SetVector("_OccluderHeightParams", new Vector4(occluderDatum, occluderHeightMap != null ? 1f : 0f, 0f, 0f));
-            cbRender.DrawMesh(occluderMesh, Matrix4x4.Translate(occPos) * occluderMeshRS, blitMaterial, 0, OccluderDepthPass);
+            if (groundMesh)
+            {
+                blitMaterial.SetTexture("_OccluderHeightMap", occluderHeightMap);
+                blitMaterial.SetVector("_OccluderHeightParams", new Vector4(occluderDatum, occluderHeightMap != null ? 1f : 0f, 0f, 0f));
+                cbRender.DrawMesh(occluderMesh, Matrix4x4.Translate(occPos) * occluderMeshRS, blitMaterial, 0, OccluderDepthPass);
+            }
+            blockers.Draw(cbRender, blitMaterial, OccluderDepthPass);
             auroraMaterial.SetTexture("_OccluderDepth", occluderDepth);
             blitMaterial.SetTexture("_LimbModelDepth", occluderDepth);
         }
@@ -670,7 +735,9 @@ public class AuroraRenderer : MonoBehaviour
 
         Vector3 camRel = cam.transform.position - centre;
         float   R      = auroraMaterial.GetFloat("_SphereRadius");
-        blitMaterial.SetFloat("_CloudGraze", cloudGrazeBoost);
+        float cloudTop = Mathf.Max(auroraMaterial.GetFloat("_CloudTopAlt"), 1e-4f * R);
+        float aboveClouds = Mathf.Clamp01((camRel.magnitude - R - 0.7f * cloudTop) / (0.6f * cloudTop));
+        blitMaterial.SetFloat("_CloudGraze", cloudGrazeBoost * (1f - aboveClouds));
         blitMaterial.SetFloat("_BlitDebug", blitDebug);
 
         {
@@ -685,7 +752,6 @@ public class AuroraRenderer : MonoBehaviour
         RenderTexture compNear = rt, compFar = rtFar;
         if (useTemporal)
         {
-
             int cur = histIndex, prev = 1 - histIndex;
             float shellMid = R + 0.5f * (auroraMaterial.GetFloat("_AltBase") + auroraMaterial.GetFloat("_AltTop"));
             blitMaterial.SetTexture("_CurNear",  rt);
@@ -697,10 +763,10 @@ public class AuroraRenderer : MonoBehaviour
             blitMaterial.SetVector("_HistTexelSize",  new Vector4(1f / histNear[cur].width, 1f / histNear[cur].height, histNear[cur].width, histNear[cur].height));
             blitMaterial.SetVector("_TemporalJitter", new Vector4(jit.x, jit.y, 0f, 0f));
 
-            blitMaterial.SetVector("_TemporalParams", new Vector4(Mathf.Clamp(temporalWeight, 0f, 0.99f), Mathf.Max(temporalClamp, 0.1f), 2.469f, (histValid && prevVPValid) ? 1f : 0f));
+            blitMaterial.SetVector("_TemporalParams", new Vector4(Mathf.Min(Mathf.Clamp(temporalWeight, 0f, 0.99f), frameWeight), Mathf.Max(temporalClamp * (RVA.AuroraQuality.Inside ? 0.8f : 1f), 0.1f), 2.469f, (histValid && prevVPValid) ? 1f : 0f));
 
-            float parallax = Mathf.Max(temporalParallax, 0.5f);
-            blitMaterial.SetVector("_TemporalParams2", new Vector4(0.25f * parallax, parallax, 0f, 0f));
+            float parallax = Mathf.Max(temporalParallax * (RVA.AuroraQuality.Inside ? 0.67f : 1f), 0.5f);
+            blitMaterial.SetVector("_TemporalParams2", new Vector4(0.25f * parallax, parallax, RVA.AuroraQuality.Inside ? 0.7f : 0f, 0f));
             blitMaterial.SetVector("_CamPosRel",      new Vector4(camRel.x, camRel.y, camRel.z, 0f));
             blitMaterial.SetVector("_ShellParams",    new Vector4(shellMid, shellMid * 20f, 0f, 0f));
             blitMaterial.SetMatrix("_PrevVP", prevVPValid ? prevVP : vp);
@@ -734,10 +800,26 @@ public class AuroraRenderer : MonoBehaviour
         return cameraFromCenter.sqrMagnitude < underwaterLimit * underwaterLimit;
     }
 
+    public string modelName;
+    public Vector3 modelSun;
+    float distanceFade = 1f;
+    Quaternion lastTurn = Quaternion.identity;
+
+    float DistanceFade(Camera cam)
+    {
+        float gone = RVA.AuroraConfigs.Global.visibleDistance;
+        if (gone <= 0f || auroraMaterial == null || modelName != null) return 1f;
+        float r = auroraMaterial.GetFloat("_SphereRadius");
+        if (planetBody == null && transform.parent == null || r <= 0f) return 1f;
+        Vector3 centre = planetBody != null ? (Vector3)planetBody.position : transform.parent.position;
+        float radii = Vector3.Distance(cam.transform.position, centre) / r;
+        return Mathf.Clamp01((gone - radii) / (gone * 0.5f));
+    }
+
     void PushBlitParams()
     {
         if (blitMaterial == null) return;
-        blitMaterial.SetFloat("_Exposure", exposure);
+        blitMaterial.SetFloat("_Exposure", exposure * distanceFade);
         blitMaterial.SetFloat("_FlipY", flipY ? 1f : 0f);
         blitMaterial.SetFloat("_Smoothing", smoothing);
         blitMaterial.SetFloat("_EdgeAware", edgeAware && sceneDepthOcclusion ? 1f : 0f);
@@ -755,8 +837,7 @@ public class AuroraRenderer : MonoBehaviour
         if (farCam == null) { Teardown(); initialized = false; return; }
         if (directMode) return;
 
-        int w = Mathf.Max(8, Mathf.RoundToInt(farCam.pixelWidth  * renderScale));
-        int h = Mathf.Max(8, Mathf.RoundToInt(farCam.pixelHeight * renderScale));
+        BufferSize(out int w, out int h);
         if (rt == null || rt.width != w || rt.height != h)
         {
             if (!CreateRenderTextures()) { Log("Render texture re-creation failed"); return; }
@@ -962,6 +1043,7 @@ public class AuroraRenderer : MonoBehaviour
         if (blitMaterial != null) { Destroy(blitMaterial); blitMaterial = null; }
         Drop(ref rt); Drop(ref rtFar); Drop(ref rtAux); Drop(ref occluderDepth);
         DropCloud2D();
+        rings.Release();
         DropHistory();
         auroraTargets = null;
         OccluderDepthActive = false;

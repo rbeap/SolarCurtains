@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace RVA
 {
-
     public static class AuroraBlueNoise
     {
         public const int Size = 64;

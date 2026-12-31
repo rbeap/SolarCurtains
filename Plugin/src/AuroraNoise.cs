@@ -4,9 +4,7 @@ using UnityEngine;
 
 public static class AuroraNoise
 {
-    // How far the oval wanders in latitude. The classic look used 0.45, which made it a scribble.
     public static volatile float MeanderAmount = 0.45f;
-
 
     public static float BandShift(float longitudeRad, float t, float seedOffset, float noiseScale)
     {
@@ -72,7 +70,6 @@ public static class AuroraNoise
             float F = l - latMean + Fold(longitudeRad, sign * l, t, hemi, foldStrength, foldScale, seedOffset, independence);
             if (i >= 1)
             {
-
                 float slope = Mathf.Max(Mathf.Abs(F - fPrev2) / (2f * step), 1e-3f);
                 float sig   = 0.75f * step * slope;
                 float x     = fPrev / sig;

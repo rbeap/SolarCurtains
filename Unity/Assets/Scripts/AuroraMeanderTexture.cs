@@ -96,7 +96,6 @@ public class AuroraMeanderTexture : MonoBehaviour
             if (worker == null) StartWorker(t, ns);
             else if (!worker.IsAlive && running)
             {
-
                 workerFailed = true;
                 Log("Meander worker thread stopped" + (workerError != null ? ": " + workerError : "") + ", baking on the main thread instead");
                 StopWorker();
@@ -104,7 +103,6 @@ public class AuroraMeanderTexture : MonoBehaviour
 
             if (ready)
             {
-
                 var tmp = front; front = back; back = tmp;
                 ready = false;
                 Upload();
@@ -199,7 +197,6 @@ public class AuroraMeanderTexture : MonoBehaviour
 
         for (int i = 0; i < res; i++)
         {
-
             float lon = ((i + 0.5f) * invRes - 0.5f) * Mathf.PI * 2f;
             int o = baseIdx + i * 4;
             dst[o]     = AuroraNoise.BandShift(lon, t, seedMeander, noiseScale) + 0.5f;
