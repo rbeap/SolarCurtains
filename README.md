@@ -27,7 +27,7 @@ This is a heavily modified version of [Realistic Volumetric Aurorae](https://git
 
 **Recommended**
 
-- KSP Retooled (i did NOT test without it!)
+- KSP Retooled
 
 ## Supported planets
 
